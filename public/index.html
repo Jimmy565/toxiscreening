@@ -77,9 +77,11 @@
                 <option value="auto">Auto-detect</option>
                 <option value="name">Compound name</option>
                 <option value="smiles">SMILES structure</option>
+                <option value="protein">Protein sequence</option>
+                <option value="dna">DNA sequence</option>
               </select>
-              <label for="query">New compound name or SMILES</label>
-              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin or CC(=O)Oc1ccccc1C(=O)O" required />
+              <label for="query">Compound, protein, or DNA input</label>
+              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin, MKTAYIAKQRQEL, or ATGCGTACGTAGCTAG" required />
               <button type="submit"><span>Assess compound</span><span aria-hidden="true">&#8594;</span></button>
             </form>
             <div class="source-list">

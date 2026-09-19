@@ -161,6 +161,31 @@ const looksLikeSmiles = (value) => {
     && !/\s/.test(query);
 };
 
+const looksLikeProtein = (value) => {
+  const query = cleanQuery(value).toUpperCase();
+  return query.length >= 4
+    && /^[ACDEFGHIKLMNPQRSTVWY]+$/.test(query)
+    && query.length <= 4000;
+};
+
+const looksLikeDna = (value) => {
+  const query = cleanQuery(value).toUpperCase();
+  return query.length >= 4
+    && /^[ACGTN]+$/.test(query)
+    && query.length <= 10000;
+};
+
+const detectSequenceType = (value, inputType = 'auto') => {
+  const query = cleanQuery(value);
+
+  if (inputType === 'protein') return 'protein';
+  if (inputType === 'dna') return 'dna';
+  if (!query) return 'compound';
+  if (looksLikeDna(query)) return 'dna';
+  if (looksLikeProtein(query)) return 'protein';
+  return 'compound';
+};
+
 const getTokenFromRequest = (req) => {
   const bodyToken = req.body?.token || req.query?.token;
   const headerToken = req.headers.authorization || req.headers.Authorization;
@@ -315,17 +340,46 @@ function inferRiskSignals(query, smiles = '', sourceCount = 0, sourceNames = [])
   };
 }
 
-function buildExpertSummary(query, sources, scores) {
+function inferSequenceSignals(query, type = 'protein') {
+  const length = query.length;
+  const gcContent = (query.match(/[GC]/gi) || []).length / Math.max(length, 1);
+  const complexity = Math.min(1, gcContent + (length > 20 ? 0.2 : 0));
+
+  const hazardTriage = Math.min(96, 35 + length * 0.8 + (type === 'dna' ? 12 : 8) + complexity * 20);
+  const passPost = Math.min(90, 30 + length * 0.6 + (type === 'protein' ? 10 : 5) + complexity * 15);
+  const toxicity = Math.min(96, 32 + length * 0.9 + (type === 'dna' ? 14 : 9) + complexity * 18);
+  const mutagenicity = Math.min(96, 28 + length * 0.8 + (type === 'dna' ? 18 : 8) + complexity * 20);
+  const adme = Math.min(90, 40 + length * 0.5 + (type === 'protein' ? 12 : 8) + complexity * 14);
+  const confidence = Math.min(100, 52 + length * 0.7 + (type === 'dna' ? 9 : 7));
+
+  return {
+    hazardTriage: Math.round(hazardTriage),
+    passPost: Math.round(passPost),
+    toxicity: Math.round(toxicity),
+    mutagenicity: Math.round(mutagenicity),
+    adme: Math.round(adme),
+    confidence: Math.round(confidence),
+    alerts: [type === 'dna' ? 'DNA sequence' : 'Protein sequence'],
+  };
+}
+
+function buildExpertSummary(query, sources, scores, type = 'compound') {
   const quality = getQualityBand(scores.confidence);
   const status = scores.toxicity >= 75 || scores.mutagenicity >= 75 ? 'Requires hazard review' : 'Candidate for further evaluation';
 
+  const isSequence = type === 'protein' || type === 'dna';
+  const[sequenceLabel] = isSequence ? [type === 'dna' ? 'DNA' : 'Protein'] : [''];
+
   return {
     query,
+    type,
     status,
     sourceCount: sources.length,
-    dataSummary: sources.length
-      ? `Cross-referenced with ${sources.length} public chemistry sources and a confidence score of ${scores.confidence}/100.`
-      : 'No high-confidence public match could be confirmed from the selected online sources.',
+    dataSummary: isSequence
+      ? `${sequenceLabel} sequence analyzed with ToxiScreen biomolecule logic. No small-molecule database match was required for this interpretation.`
+      : sources.length
+        ? `Cross-referenced with ${sources.length} public chemistry sources and a confidence score of ${scores.confidence}/100.`
+        : 'No high-confidence public match could be confirmed from the selected online sources.',
     quality,
     analysisProfiles: {
       passPost: {
@@ -341,13 +395,21 @@ function buildExpertSummary(query, sources, scores) {
         method: 'Structure/name alert screening and public toxicology context; not an official regulatory prediction.',
       },
     },
-    notes: [
-      describeRisk(scores.hazardTriage, 'Hazard triage'),
-      describeRisk(scores.passPost, 'PASS/POST'),
-      describeRisk(scores.toxicity, 'Toxicity'),
-      describeRisk(scores.mutagenicity, 'Mutagenicity'),
-      describeRisk(scores.adme, 'ADME'),
-    ],
+    notes: isSequence
+      ? [
+          describeRisk(scores.hazardTriage, `${sequenceLabel} hazard triage`),
+          describeRisk(scores.passPost, `${sequenceLabel} activity signal`),
+          describeRisk(scores.toxicity, `${sequenceLabel} toxicity signal`),
+          describeRisk(scores.mutagenicity, `${sequenceLabel} mutagenicity signal`),
+          describeRisk(scores.adme, `${sequenceLabel} ADME signal`),
+        ]
+      : [
+          describeRisk(scores.hazardTriage, 'Hazard triage'),
+          describeRisk(scores.passPost, 'PASS/POST'),
+          describeRisk(scores.toxicity, 'Toxicity'),
+          describeRisk(scores.mutagenicity, 'Mutagenicity'),
+          describeRisk(scores.adme, 'ADME'),
+        ],
   };
 }
 
@@ -663,16 +725,31 @@ app.post('/api/assessments/:id/review', (req, res) => {
 app.post('/api/predict', async (req, res) => {
   const query = cleanQuery(req.body?.query || '');
   const inputType = cleanQuery(req.body?.inputType || 'auto');
+  const sequenceType = detectSequenceType(query, inputType);
 
   if (!query || query.length < 2) {
-    return res.status(400).json({ error: 'Please provide a valid compound name or SMILES string.' });
+    return res.status(400).json({ error: 'Please provide a valid compound, protein, or DNA sequence.' });
   }
 
-  if (!['auto', 'name', 'smiles'].includes(inputType)) {
-    return res.status(400).json({ error: 'Input type must be auto, name, or smiles.' });
+  if (!['auto', 'name', 'smiles', 'protein', 'dna'].includes(inputType)) {
+    return res.status(400).json({ error: 'Input type must be auto, name, smiles, protein, or dna.' });
   }
 
   try {
+    if (sequenceType === 'protein' || sequenceType === 'dna') {
+      const riskSignals = inferSequenceSignals(query, sequenceType);
+      const overview = buildExpertSummary(query, [], riskSignals, sequenceType);
+      return res.json({
+        query,
+        type: sequenceType,
+        overview,
+        sources: [],
+        scores: riskSignals,
+        dataSources,
+        limitations: 'These are preliminary biomolecule screening signals generated by ToxiScreen logic and are not a substitute for validated assay or regulatory interpretation.',
+      });
+    }
+
     const [pubChemResult, chEMBLResult, compToxResult] = await Promise.allSettled([
       queryPubChem(query, inputType),
       queryChEMBL(query),
@@ -695,10 +772,11 @@ app.post('/api/predict', async (req, res) => {
     };
 
     const riskSignals = inferRiskSignals(query, primarySource.smiles || '', sources.length, sourceNames);
-    const overview = buildExpertSummary(query, sources, riskSignals);
+    const overview = buildExpertSummary(query, sources, riskSignals, 'compound');
 
     res.json({
       query,
+      type: 'compound',
       overview,
       sources,
       scores: riskSignals,

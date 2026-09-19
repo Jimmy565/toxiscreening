@@ -56,6 +56,20 @@ test('ToxiScreen rejects empty compound submissions', async () => {
   assert.match(response.body, /Please provide a valid compound/);
 });
 
+test('ToxiScreen accepts protein sequence inputs', async () => {
+  const response = await request('/api/predict', { query: 'MKTAYIAKQRQEL', inputType: 'protein' });
+  assert.equal(response.status, 200);
+  assert.match(response.body, /"query":"MKTAYIAKQRQEL"/);
+  assert.match(response.body, /"type":"protein"/);
+});
+
+test('ToxiScreen accepts DNA sequence inputs', async () => {
+  const response = await request('/api/predict', { query: 'ATGCGTACGTAGCTAGCTAG', inputType: 'dna' });
+  assert.equal(response.status, 200);
+  assert.match(response.body, /"query":"ATGCGTACGTAGCTAGCTAG"/);
+  assert.match(response.body, /"type":"dna"/);
+});
+
 test('ToxiScreen stores structured tester feedback', async () => {
   const response = await request('/api/feedback', {
     category: 'ux',

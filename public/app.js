@@ -46,9 +46,9 @@ function parseBatchEntries(text) {
   const values = [];
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
-    if (!trimmed || /^(smiles|canonical_smiles|structure)$/i.test(trimmed)) continue;
+    if (!trimmed || /^(smiles|canonical_smiles|structure|protein|dna|sequence)$/i.test(trimmed)) continue;
     const firstColumn = trimmed.split(',')[0].trim().replace(/^"|"$/g, '');
-    if (firstColumn && !/^(smiles|canonical_smiles|structure)$/i.test(firstColumn)) values.push(firstColumn);
+    if (firstColumn && !/^(smiles|canonical_smiles|structure|protein|dna|sequence)$/i.test(firstColumn)) values.push(firstColumn);
   }
   return [...new Set(values)].slice(0, 100000);
 }
@@ -423,7 +423,7 @@ form.addEventListener('submit', async (event) => {
   const inputType = (formData.get('inputType') || 'auto').toString();
 
   if (!query) {
-    resultsBox.innerHTML = '<p>Please enter a compound name or SMILES string.</p>';
+    resultsBox.innerHTML = '<p>Please enter a compound, protein, or DNA sequence.</p>';
     return;
   }
 
