@@ -9,6 +9,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: CLUSTER_MODE
+        value: "true"
+      - key: WEB_CONCURRENCY
+        value: "2"
       - key: ADMIN_USERNAME
         sync: false
       - key: ADMIN_PASSWORD

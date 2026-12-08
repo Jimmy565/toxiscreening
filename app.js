@@ -1,6 +1,9 @@
 const express = require('express');
 const path = require('path');
 const crypto = require('node:crypto');
+const cluster = require('node:cluster');
+const os = require('node:os');
+const zlib = require('node:zlib');
 const { DatabaseSync } = require('node:sqlite');
 
 const app = express();
@@ -20,10 +23,22 @@ const hashPassword = (password) => crypto.createHash('sha256').update(String(pas
 
 const createToken = (username) => crypto
   .createHash('sha256')
-  .update(`${Date.now()}-${username}-${Math.random()}`)
+  .update(`${Date.now()}-${username}-${crypto.randomBytes(16).toString('hex')}`)
   .digest('hex');
 
 const initDb = () => {
+  try {
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA cache_size = -64000;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA temp_store = MEMORY;
+    `);
+  } catch (_e) {
+    // Non-fatal if environment limits PRAGMA execution
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +73,18 @@ const initDb = () => {
       contact TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS prediction_cache (
+      query_key TEXT PRIMARY KEY,
+      query_type TEXT NOT NULL,
+      result_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_prediction_cache_created ON prediction_cache(created_at);
+    CREATE INDEX IF NOT EXISTS idx_assessments_user_id ON assessments(user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_users_token ON users(token);
+    CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at DESC);
   `);
 
   const columns = db.prepare('PRAGMA table_info(users)').all();
@@ -88,6 +115,120 @@ const initDb = () => {
 };
 
 initDb();
+
+// Two-Tier High-Performance Cache (In-Memory LRU + SQLite)
+class MemoryLRUCache {
+  constructor(maxSize = 10000, ttlMs = 24 * 60 * 60 * 1000) {
+    this.maxSize = maxSize;
+    this.ttlMs = ttlMs;
+    this.cache = new Map();
+    this.hits = 0;
+    this.misses = 0;
+  }
+
+  get(key) {
+    const entry = this.cache.get(key);
+    if (!entry) {
+      this.misses++;
+      return null;
+    }
+    if (Date.now() > entry.expiresAt) {
+      this.cache.delete(key);
+      this.misses++;
+      return null;
+    }
+    this.cache.delete(key);
+    this.cache.set(key, entry);
+    this.hits++;
+    return entry.value;
+  }
+
+  set(key, value) {
+    if (this.cache.size >= this.maxSize) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey) this.cache.delete(oldestKey);
+    }
+    this.cache.set(key, {
+      value,
+      expiresAt: Date.now() + this.ttlMs,
+    });
+  }
+
+  getStats() {
+    return {
+      size: this.cache.size,
+      maxSize: this.maxSize,
+      hits: this.hits,
+      misses: this.misses,
+      hitRate: (this.hits + this.misses) > 0 ? Number((this.hits / (this.hits + this.misses)).toFixed(3)) : 0,
+    };
+  }
+}
+
+const memoryCache = new MemoryLRUCache(10000, 24 * 60 * 60 * 1000);
+
+const getCachedPrediction = (queryKey) => {
+  const memoryHit = memoryCache.get(queryKey);
+  if (memoryHit) return memoryHit;
+
+  try {
+    const row = db.prepare('SELECT result_json, created_at FROM prediction_cache WHERE query_key = ?').get(queryKey);
+    if (row) {
+      const now = Date.now();
+      if (now - row.created_at < 7 * 24 * 60 * 60 * 1000) {
+        const parsed = JSON.parse(row.result_json);
+        memoryCache.set(queryKey, parsed);
+        return parsed;
+      }
+      db.prepare('DELETE FROM prediction_cache WHERE query_key = ?').run(queryKey);
+    }
+  } catch (_err) {
+    // Graceful fallback if SQLite cache query fails
+  }
+  return null;
+};
+
+const setCachedPrediction = (queryKey, queryType, result) => {
+  memoryCache.set(queryKey, result);
+  try {
+    db.prepare(`
+      INSERT INTO prediction_cache (query_key, query_type, result_json, created_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(query_key) DO UPDATE SET
+        result_json = excluded.result_json,
+        created_at = excluded.created_at
+    `).run(queryKey, queryType, JSON.stringify(result), Date.now());
+  } catch (_err) {
+    // Non-fatal if cache save encounters error
+  }
+};
+
+// Outbound External API Concurrency Control & Retry
+class ConcurrencyLimiter {
+  constructor(maxConcurrent = 10) {
+    this.maxConcurrent = maxConcurrent;
+    this.current = 0;
+    this.queue = [];
+  }
+
+  async run(fn) {
+    if (this.current >= this.maxConcurrent) {
+      await new Promise((resolve) => this.queue.push(resolve));
+    }
+    this.current++;
+    try {
+      return await fn();
+    } finally {
+      this.current--;
+      if (this.queue.length > 0) {
+        const next = this.queue.shift();
+        next();
+      }
+    }
+  }
+}
+
+const outboundLimiter = new ConcurrencyLimiter(10);
 
 const dataSources = [
   {
@@ -125,7 +266,97 @@ const alertTerms = {
   sulfonyl: 'sulfonyl',
 };
 
-app.use(express.json());
+// HTTP Compression Middleware for High Throughput
+const compressionMiddleware = (req, res, next) => {
+  const acceptEncoding = req.headers['accept-encoding'] || '';
+  if (!acceptEncoding || req.method === 'HEAD') {
+    return next();
+  }
+
+  const originalSend = res.send;
+  res.send = function (body) {
+    if (!body || (typeof body !== 'string' && !Buffer.isBuffer(body))) {
+      return originalSend.call(this, body);
+    }
+
+    const buffer = Buffer.isBuffer(body) ? body : Buffer.from(body);
+    if (buffer.length < 1024) {
+      return originalSend.call(this, body);
+    }
+
+    if (acceptEncoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip');
+      res.removeHeader('Content-Length');
+      zlib.gzip(buffer, (err, compressed) => {
+        if (err) return originalSend.call(this, body);
+        res.setHeader('Content-Length', compressed.length);
+        originalSend.call(this, compressed);
+      });
+      return;
+    } else if (acceptEncoding.includes('deflate')) {
+      res.setHeader('Content-Encoding', 'deflate');
+      res.removeHeader('Content-Length');
+      zlib.deflate(buffer, (err, compressed) => {
+        if (err) return originalSend.call(this, body);
+        res.setHeader('Content-Length', compressed.length);
+        originalSend.call(this, compressed);
+      });
+      return;
+    }
+
+    return originalSend.call(this, body);
+  };
+
+  next();
+};
+
+// Sliding Window Rate Limiter
+const createRateLimiter = ({ windowMs = 60000, max = 1200, message = 'Too many requests, please try again later.' }) => {
+  const hits = new Map();
+
+  setInterval(() => {
+    const now = Date.now();
+    for (const [ip, data] of hits.entries()) {
+      if (now > data.resetTime) {
+        hits.delete(ip);
+      }
+    }
+  }, windowMs).unref();
+
+  return (req, res, next) => {
+    if (process.env.RATE_LIMIT_DISABLED === 'true') {
+      return next();
+    }
+
+    const ip = req.ip || req.socket.remoteAddress || 'unknown-client';
+    const now = Date.now();
+    let record = hits.get(ip);
+
+    if (!record || now > record.resetTime) {
+      record = { count: 1, resetTime: now + windowMs };
+      hits.set(ip, record);
+    } else {
+      record.count++;
+    }
+
+    res.setHeader('X-RateLimit-Limit', max);
+    res.setHeader('X-RateLimit-Remaining', Math.max(0, max - record.count));
+    res.setHeader('X-RateLimit-Reset', Math.ceil(record.resetTime / 1000));
+
+    if (record.count > max) {
+      res.setHeader('Retry-After', Math.ceil((record.resetTime - now) / 1000));
+      return res.status(429).json({ error: message });
+    }
+
+    next();
+  };
+};
+
+const apiLimiter = createRateLimiter({ windowMs: 60000, max: 2400, message: 'API rate limit exceeded. Please try again shortly.' });
+const authLimiter = createRateLimiter({ windowMs: 60000, max: 120, message: 'Too many authentication attempts. Please try again in a minute.' });
+
+app.use(compressionMiddleware);
+app.use(express.json({ limit: '10mb' }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -134,21 +365,50 @@ app.use((req, res, next) => {
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
-const fetchJson = async (url, options = {}) => {
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json',
-      ...(options.headers || {}),
-    },
-    ...options,
-  });
+const fetchJson = async (url, options = {}, { timeoutMs = 20000 } = {}) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Request failed for ${url}: ${response.status} ${text}`);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        Accept: 'application/json',
+        ...(options.headers || {}),
+      },
+      signal: options.signal ?? controller.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Request failed for ${url}: ${response.status} ${text}`);
+    }
+
+    return response.json();
+  } finally {
+    clearTimeout(timer);
   }
+};
 
-  return response.json();
+const fetchWithRetry = async (url, options = {}, retries = 2) => {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await outboundLimiter.run(() => fetchJson(url, options));
+    } catch (err) {
+      const isRetryable = err.message && (
+        err.message.includes('429') ||
+        err.message.includes('503') ||
+        err.message.includes('502') ||
+        err.message.includes('fetch failed')
+      );
+      if (attempt < retries && isRetryable) {
+        const backoff = (attempt + 1) * 350 + Math.random() * 200;
+        await new Promise((res) => setTimeout(res, backoff));
+        continue;
+      }
+      throw err;
+    }
+  }
 };
 
 const cleanQuery = (value = '') => String(value).trim();
@@ -163,16 +423,24 @@ const looksLikeSmiles = (value) => {
 
 const looksLikeProtein = (value) => {
   const query = cleanQuery(value).toUpperCase();
-  return query.length >= 4
-    && /^[ACDEFGHIKLMNPQRSTVWY]+$/.test(query)
-    && query.length <= 4000;
+  const validResidues = /^[ACDEFGHIKLMNPQRSTVWY]+$/;
+  const hasResiduePattern = /[CDEFGHIKLMNPQRSTVWY]/.test(query);
+  return query.length >= 8
+    && query.length <= 4000
+    && validResidues.test(query)
+    && hasResiduePattern
+    && (query.match(/[CDEFGHIKLMNPQRSTVWY]/g) || []).length >= 3;
 };
 
 const looksLikeDna = (value) => {
   const query = cleanQuery(value).toUpperCase();
-  return query.length >= 4
-    && /^[ACGTN]+$/.test(query)
-    && query.length <= 10000;
+  const validBases = /^[ACGTN]+$/;
+  const hasSequencePattern = /[ACGT]/.test(query);
+  return query.length >= 8
+    && query.length <= 10000
+    && validBases.test(query)
+    && hasSequencePattern
+    && (query.match(/[ACGT]/g) || []).length >= 4;
 };
 
 const detectSequenceType = (value, inputType = 'auto') => {
@@ -243,7 +511,7 @@ const getQualityBand = (score) => {
 async function queryPubChem(searchTerm, inputType = 'auto') {
   const lookupType = inputType === 'smiles' || (inputType === 'auto' && looksLikeSmiles(searchTerm)) ? 'smiles' : 'name';
   const url = `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/${lookupType}/${encodeURIComponent(searchTerm)}/property/MolecularFormula,MolecularWeight,CanonicalSMILES,InChIKey,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,RotatableBondCount,Complexity/JSON`;
-  const data = await fetchJson(url);
+  const data = await fetchWithRetry(url);
   const property = data?.PropertyTable?.Properties?.[0];
 
   if (!property) {
@@ -271,12 +539,12 @@ async function queryPubChem(searchTerm, inputType = 'auto') {
 
 async function queryChEMBL(searchTerm) {
   const exactUrl = `https://www.ebi.ac.uk/chembl/api/data/molecule.json?pref_name__iexact=${encodeURIComponent(searchTerm)}&limit=5`;
-  const exactData = await fetchJson(exactUrl);
+  const exactData = await fetchWithRetry(exactUrl);
   let molecules = exactData?.molecules || [];
 
   if (!molecules.length) {
     const searchUrl = `https://www.ebi.ac.uk/chembl/api/data/molecule.json?search=${encodeURIComponent(searchTerm)}&limit=5`;
-    const data = await fetchJson(searchUrl);
+    const data = await fetchWithRetry(searchUrl);
     molecules = data?.molecules || [];
   }
 
@@ -298,7 +566,7 @@ async function queryChEMBL(searchTerm) {
 
 async function queryComptox(searchTerm) {
   const url = `https://comptox.epa.gov/dashboard-api/search?search=${encodeURIComponent(searchTerm)}&page=1&per_page=5`;
-  const data = await fetchJson(url);
+  const data = await fetchWithRetry(url);
   const results = data?.results || data?.data || data?.matches || [];
 
   if (!Array.isArray(results) || !results.length) {
@@ -383,16 +651,20 @@ function buildExpertSummary(query, sources, scores, type = 'compound') {
     quality,
     analysisProfiles: {
       passPost: {
-        label: 'PASS/POST-style prioritization',
-        method: 'Heuristic activity-priority screen using public compound matches; not an official Way2Drug prediction.',
+        label: 'PASS/POST-inspired activity triage',
+        method: 'Rule-based ToxiScreen prioritization using public compound context; not a PASS or POST model prediction.',
       },
       adme: {
-        label: 'SwissADME-style descriptors',
-        method: 'Public structure-property metadata and rule-based triage; not an official SwissADME calculation.',
+        label: 'SwissADME-inspired properties',
+        method: 'PubChem structure-property metadata and guideline filters; not an official SwissADME calculation or ADME model.',
       },
       toxicity: {
         label: 'ToxiScreen hazard triage',
         method: 'Structure/name alert screening and public toxicology context; not an official regulatory prediction.',
+      },
+      mutagenicity: {
+        label: 'Mutagenicity alert triage',
+        method: 'Configured query alert terms and source availability only; no mutagenicity model or assay is run.',
       },
     },
     notes: isSequence
@@ -405,9 +677,9 @@ function buildExpertSummary(query, sources, scores, type = 'compound') {
         ]
       : [
           describeRisk(scores.hazardTriage, 'Hazard triage'),
-          describeRisk(scores.passPost, 'PASS/POST'),
+          describeRisk(scores.passPost, 'Activity-priority heuristic'),
           describeRisk(scores.toxicity, 'Toxicity'),
-          describeRisk(scores.mutagenicity, 'Mutagenicity'),
+          describeRisk(scores.mutagenicity, 'Mutagenicity alert heuristic'),
           describeRisk(scores.adme, 'ADME'),
         ],
   };
@@ -722,77 +994,157 @@ app.post('/api/assessments/:id/review', (req, res) => {
   });
 });
 
-app.post('/api/predict', async (req, res) => {
-  const query = cleanQuery(req.body?.query || '');
-  const inputType = cleanQuery(req.body?.inputType || 'auto');
+async function resolvePrediction(rawQuery, inputType = 'auto') {
+  const query = cleanQuery(rawQuery || '');
+  if (!query || query.length < 2) {
+    throw new Error('Please provide a valid compound, protein, or DNA sequence.');
+  }
+
+  const validTypes = ['auto', 'name', 'smiles', 'protein', 'dna'];
+  if (!validTypes.includes(inputType)) {
+    throw new Error('Input type must be auto, name, smiles, protein, or dna.');
+  }
+
+  const cacheKey = `${inputType}:${query.toLowerCase()}`;
+  const cached = getCachedPrediction(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
   const sequenceType = detectSequenceType(query, inputType);
 
-  if (!query || query.length < 2) {
-    return res.status(400).json({ error: 'Please provide a valid compound, protein, or DNA sequence.' });
-  }
-
-  if (!['auto', 'name', 'smiles', 'protein', 'dna'].includes(inputType)) {
-    return res.status(400).json({ error: 'Input type must be auto, name, smiles, protein, or dna.' });
-  }
-
-  try {
-    if (sequenceType === 'protein' || sequenceType === 'dna') {
-      const riskSignals = inferSequenceSignals(query, sequenceType);
-      const overview = buildExpertSummary(query, [], riskSignals, sequenceType);
-      return res.json({
-        query,
-        type: sequenceType,
-        overview,
-        sources: [],
-        scores: riskSignals,
-        dataSources,
-        limitations: 'These are preliminary biomolecule screening signals generated by ToxiScreen logic and are not a substitute for validated assay or regulatory interpretation.',
-      });
-    }
-
-    const [pubChemResult, chEMBLResult, compToxResult] = await Promise.allSettled([
-      queryPubChem(query, inputType),
-      queryChEMBL(query),
-      queryComptox(query),
-    ]);
-
-    const sources = [
-      pubChemResult.status === 'fulfilled' ? pubChemResult.value : null,
-      chEMBLResult.status === 'fulfilled' ? chEMBLResult.value : null,
-      compToxResult.status === 'fulfilled' ? compToxResult.value : null,
-    ].filter(Boolean);
-
-    const sourceNames = sources.map((source) => source.source);
-    const primarySource = sources[0] || {
-      source: 'Fallback',
-      formula: null,
-      molecularWeight: null,
-      smiles: null,
-      evidence: 'No direct match was confirmed in the primary online sources.',
-    };
-
-    const riskSignals = inferRiskSignals(query, primarySource.smiles || '', sources.length, sourceNames);
-    const overview = buildExpertSummary(query, sources, riskSignals, 'compound');
-
-    res.json({
+  if (sequenceType === 'protein' || sequenceType === 'dna') {
+    const riskSignals = inferSequenceSignals(query, sequenceType);
+    const overview = buildExpertSummary(query, [], riskSignals, sequenceType);
+    const result = {
       query,
-      type: 'compound',
+      type: sequenceType,
       overview,
-      sources,
+      sources: [],
       scores: riskSignals,
       dataSources,
-      limitations: 'These are preliminary screening signals generated by ToxiScreen logic and are not a substitute for validated models or experimental testing.',
-    });
+      limitations: 'These are preliminary biomolecule screening signals generated by ToxiScreen logic and are not a substitute for validated assay or regulatory interpretation.',
+    };
+    setCachedPrediction(cacheKey, sequenceType, result);
+    return result;
+  }
+
+  const [pubChemResult, chEMBLResult, compToxResult] = await Promise.allSettled([
+    queryPubChem(query, inputType),
+    queryChEMBL(query),
+    queryComptox(query),
+  ]);
+
+  const sources = [
+    pubChemResult.status === 'fulfilled' ? pubChemResult.value : null,
+    chEMBLResult.status === 'fulfilled' ? chEMBLResult.value : null,
+    compToxResult.status === 'fulfilled' ? compToxResult.value : null,
+  ].filter(Boolean);
+
+  const sourceNames = sources.map((source) => source.source);
+  const primarySource = sources[0] || {
+    source: 'Fallback',
+    formula: null,
+    molecularWeight: null,
+    smiles: null,
+    evidence: 'No direct match was confirmed in the primary online sources.',
+  };
+
+  const riskSignals = inferRiskSignals(query, primarySource.smiles || '', sources.length, sourceNames);
+  const overview = buildExpertSummary(query, sources, riskSignals, 'compound');
+
+  const result = {
+    query,
+    type: 'compound',
+    overview,
+    sources,
+    scores: riskSignals,
+    dataSources,
+    limitations: 'PASS/POST-style activity and mutagenicity values are ToxiScreen heuristics, not model predictions or assay results. Property data comes from public sources; screening requires expert review and experimental confirmation.',
+  };
+
+  setCachedPrediction(cacheKey, 'compound', result);
+  return result;
+}
+
+app.post('/api/predict', apiLimiter, async (req, res) => {
+  const query = cleanQuery(req.body?.query || '');
+  const inputType = cleanQuery(req.body?.inputType || 'auto');
+
+  try {
+    const result = await resolvePrediction(query, inputType);
+    return res.json(result);
   } catch (error) {
+    if (error.message.includes('valid compound') || error.message.includes('Input type')) {
+      return res.status(400).json({ error: error.message });
+    }
     console.error('Prediction error:', error);
-    res.status(500).json({
+    return res.status(500).json({
       error: 'The external database lookup failed or the compound could not be resolved. Please validate the input and try again.',
     });
   }
 });
 
+app.post('/api/predict/batch', apiLimiter, async (req, res) => {
+  const queries = req.body?.queries;
+  const inputType = cleanQuery(req.body?.inputType || 'auto');
+
+  if (!Array.isArray(queries) || queries.length === 0) {
+    return res.status(400).json({ error: 'Please provide an array of queries in the queries field.' });
+  }
+
+  if (queries.length > 250) {
+    return res.status(400).json({ error: 'Maximum 250 queries allowed per batch request.' });
+  }
+
+  const results = new Array(queries.length);
+  const concurrency = 12;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < queries.length) {
+      const index = cursor++;
+      const itemQuery = cleanQuery(queries[index] || '');
+      if (!itemQuery || itemQuery.length < 2) {
+        results[index] = { query: itemQuery, success: false, error: 'Query too short or empty' };
+        continue;
+      }
+      try {
+        const prediction = await resolvePrediction(itemQuery, inputType);
+        results[index] = { query: itemQuery, success: true, data: prediction };
+      } catch (err) {
+        results[index] = { query: itemQuery, success: false, error: err.message || 'Lookup failed' };
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, queries.length) }, () => worker()));
+
+  return res.json({
+    total: queries.length,
+    inputType,
+    results,
+  });
+});
+
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'toxicity-screening-app', sources: dataSources.length });
+  const mem = process.memoryUsage();
+  res.json({
+    ok: true,
+    service: 'toxicity-screening-app',
+    version: '2.0.0',
+    uptime: Math.round(process.uptime()),
+    sources: dataSources.length,
+    cache: memoryCache.getStats(),
+    memory: {
+      heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+      rssMb: Math.round(mem.rss / 1024 / 1024),
+    },
+    cluster: {
+      workerId: cluster.worker ? cluster.worker.id : null,
+      isPrimary: cluster.isPrimary,
+    },
+  });
 });
 
 app.use((req, res, next) => {
@@ -804,13 +1156,49 @@ app.use((req, res, next) => {
 });
 
 function startServer(port = PORT) {
-  return app.listen(port, () => {
-    console.log(`Toxicity screening app running at http://localhost:${port}`);
+  const isClusterEnabled = process.env.CLUSTER_MODE === 'true' ||
+    (process.env.NODE_ENV === 'production' && Number(process.env.WEB_CONCURRENCY) > 1);
+
+  if (isClusterEnabled && cluster.isPrimary) {
+    const numWorkers = Number(process.env.WEB_CONCURRENCY) || os.cpus().length || 2;
+    console.log(`Primary cluster process ${process.pid} running. Forking ${numWorkers} workers...`);
+
+    for (let i = 0; i < numWorkers; i++) {
+      cluster.fork();
+    }
+
+    cluster.on('exit', (worker, code, signal) => {
+      console.warn(`Worker ${worker.process.pid} exited (${signal || code}). Spawning replacement...`);
+      cluster.fork();
+    });
+
+    return null;
+  }
+
+  const server = app.listen(port, () => {
+    const workerInfo = cluster.worker ? ` [Worker ${cluster.worker.id}]` : '';
+    console.log(`Toxicity screening app running at http://localhost:${port}${workerInfo}`);
   });
+
+  const shutdown = () => {
+    console.log('Received shutdown signal, closing server gracefully...');
+    server.close(() => {
+      try {
+        db.close();
+      } catch (_e) {}
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+
+  return server;
 }
 
 if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, startServer, dataSources };
+module.exports = { app, startServer, dataSources, memoryCache };

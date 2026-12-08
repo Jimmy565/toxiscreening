@@ -1,10 +1,9 @@
-const CACHE_NAME = 'toxiscreen-shell-v8';
+const CACHE_NAME = 'toxiscreen-shell-v9';
 const APP_SHELL = [
   '/',
-  '/styles.css?v=20260918',
-  '/app.js?v=20260918',
+  '/styles.css?v=20261008',
+  '/app.js?v=20261008',
   '/manifest.json',
-  '/icon.svg',
 ];
 
 self.addEventListener('install', (event) => {

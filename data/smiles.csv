@@ -4,7 +4,6 @@ CC(=O)Oc1ccccc1C(=O)O
 c1ccccc1
 CN1C=NC2=C1C(=O)N(C(=O)N2C)C
 C1=CC=CC=C1
-Molecule_ID,SMILES,Compound_Name,Molecular_Formula
 alkane_1,C,methane,CH4
 alkane_2,CC,ethane,C2H6
 alkane_3,CCC,propane,C3H8

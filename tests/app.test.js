@@ -56,6 +56,13 @@ test('ToxiScreen rejects empty compound submissions', async () => {
   assert.match(response.body, /Please provide a valid compound/);
 });
 
+test('ToxiScreen keeps normal compound names as compounds when auto-detecting', async () => {
+  const response = await request('/api/predict', { query: 'aspirin', inputType: 'auto' });
+  assert.equal(response.status, 200);
+  assert.match(response.body, /"query":"aspirin"/);
+  assert.match(response.body, /"type":"compound"/);
+});
+
 test('ToxiScreen accepts protein sequence inputs', async () => {
   const response = await request('/api/predict', { query: 'MKTAYIAKQRQEL', inputType: 'protein' });
   assert.equal(response.status, 200);
@@ -165,4 +172,41 @@ test('ToxiScreen assigns the reviewer role to a user', async () => {
 
   assert.equal(response.status, 200);
   assert.equal(JSON.parse(response.body).user.role, 'reviewer');
+});
+
+test('ToxiScreen health check returns enhanced metrics for massive usage monitoring', async () => {
+  const response = await request('/api/health');
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.ok, true);
+  assert.equal(data.version, '2.0.0');
+  assert.ok(data.cache);
+  assert.ok(data.memory);
+  assert.ok(typeof data.uptime === 'number');
+});
+
+test('ToxiScreen handles high-throughput batch prediction endpoint', async () => {
+  const response = await request('/api/predict/batch', {
+    queries: ['MKTAYIAKQRQEL', 'ATGCGTACGTAGCTAGCTAG'],
+    inputType: 'auto',
+  });
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.total, 2);
+  assert.equal(data.results.length, 2);
+  assert.equal(data.results[0].success, true);
+  assert.equal(data.results[0].data.type, 'protein');
+  assert.equal(data.results[1].success, true);
+  assert.equal(data.results[1].data.type, 'dna');
+});
+
+test('ToxiScreen returns cached result on subsequent queries', async () => {
+  const query = 'MKTAYIAKQRQEL';
+  const first = await request('/api/predict', { query, inputType: 'protein' });
+  assert.equal(first.status, 200);
+
+  const second = await request('/api/predict', { query, inputType: 'protein' });
+  assert.equal(second.status, 200);
+  const data = JSON.parse(second.body);
+  assert.equal(data.cached, true);
 });

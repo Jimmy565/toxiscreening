@@ -44,11 +44,23 @@ let batchCancelled = false;
 
 function parseBatchEntries(text) {
   const values = [];
-  for (const line of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/).filter((line) => line.trim());
+  const firstRow = (lines[0] || '').split(',').map((cell) => cell.trim().replace(/^"|"$/g, '').toLowerCase());
+  const smilesColumn = firstRow.findIndex((cell) => ['smiles', 'canonical_smiles', 'structure'].includes(cell));
+  const startAt = smilesColumn >= 0 ? 1 : 0;
+
+  for (const line of lines.slice(startAt)) {
     const trimmed = line.trim();
-    if (!trimmed || /^(smiles|canonical_smiles|structure|protein|dna|sequence)$/i.test(trimmed)) continue;
-    const firstColumn = trimmed.split(',')[0].trim().replace(/^"|"$/g, '');
-    if (firstColumn && !/^(smiles|canonical_smiles|structure|protein|dna|sequence)$/i.test(firstColumn)) values.push(firstColumn);
+    const columns = trimmed.split(',').map((cell) => cell.trim().replace(/^"|"$/g, ''));
+    let candidate = smilesColumn >= 0 ? columns[smilesColumn] : columns[0];
+
+    if (columns.length > 1
+      && /^[A-Za-z][A-Za-z_-]*\d+$/.test(columns[0])
+      && (smilesColumn < 0 || smilesColumn === 0)) {
+      candidate = columns[1];
+    }
+
+    if (candidate && !/^(smiles|canonical_smiles|structure|protein|dna|sequence)$/i.test(candidate)) values.push(candidate);
   }
   return [...new Set(values)].slice(0, 100000);
 }
@@ -67,6 +79,34 @@ function updateBatchControls(running) {
   batchPauseBtn.classList.toggle('hidden', !running);
   batchCancelBtn.classList.toggle('hidden', !running);
   batchDownloadBtn.classList.toggle('hidden', !batchResults.length || running);
+}
+
+function renderBatchResults() {
+  const container = document.getElementById('batch-results');
+  if (!batchResults.length) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    return;
+  }
+
+  const preview = batchResults.slice(-100);
+  const rows = preview.map((result) => `
+    <tr>
+      <td class="batch-query">${escapeHtml(result.query)}</td>
+      <td>${escapeHtml(result.status || result.error || 'Unavailable')}</td>
+      <td>${escapeHtml(result.confidence)}</td>
+      <td>${escapeHtml(result.toxicity)}</td>
+      <td>${escapeHtml(result.mutagenicity)}</td>
+      <td>${escapeHtml(result.adme)}</td>
+    </tr>
+  `).join('');
+
+  container.innerHTML = `
+    <p class="section-kicker">Batch results</p>
+    <p class="muted">Showing ${preview.length.toLocaleString()} of ${batchResults.length.toLocaleString()} processed entries.</p>
+    <div class="batch-results-scroll"><table class="report-table"><thead><tr><th>Input</th><th>Status</th><th>Confidence</th><th>Toxicity</th><th>Mutagenicity</th><th>ADME</th></tr></thead><tbody>${rows}</tbody></table></div>
+  `;
+  container.classList.remove('hidden');
 }
 
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -226,6 +266,40 @@ function renderToolReports(sources, scores) {
     return `<span class="score-tag ${result.className}">${result.label}</span>`;
   };
   const descriptor = (label, value) => `<div class="report-metric"><span>${label}</span><strong>${escapeHtml(value ?? 'N/A')}</strong></div>`;
+  const ruleCard = (name, criteria) => {
+    const available = criteria.filter((criterion) => Number.isFinite(criterion.value));
+    const failures = available.filter((criterion) => !criterion.passes);
+    const complete = available.length === criteria.length;
+    const status = !complete ? 'Incomplete data' : failures.length ? `${failures.length} outside guideline` : 'Within guideline';
+    const statusClass = !complete ? 'rule-incomplete' : failures.length ? 'rule-outside' : 'rule-within';
+    const criterionText = criteria.map((criterion) => (
+      `${criterion.label}: ${Number.isFinite(criterion.value) ? criterion.value : 'N/A'} (guideline ${criterion.guideline})`
+    )).join(' · ');
+
+    return `
+      <article class="rule-check ${statusClass}">
+        <div><strong>${name}</strong><span>${available.length}/${criteria.length} criteria</span></div>
+        <b>${status}</b>
+        <p>${escapeHtml(criterionText)}</p>
+      </article>
+    `;
+  };
+  const drugLikenessRules = [
+    ruleCard('Lipinski rule of five', [
+      { label: 'Molecular weight', value: pubChem.molecularWeight, passes: pubChem.molecularWeight <= 500, guideline: '≤ 500 g/mol' },
+      { label: 'XLogP', value: pubChem.xlogp, passes: pubChem.xlogp <= 5, guideline: '≤ 5' },
+      { label: 'H-bond donors', value: pubChem.hBondDonors, passes: pubChem.hBondDonors <= 5, guideline: '≤ 5' },
+      { label: 'H-bond acceptors', value: pubChem.hBondAcceptors, passes: pubChem.hBondAcceptors <= 10, guideline: '≤ 10' },
+    ]),
+    ruleCard('Veber oral bioavailability filter', [
+      { label: 'Rotatable bonds', value: pubChem.rotatableBonds, passes: pubChem.rotatableBonds <= 10, guideline: '≤ 10' },
+      { label: 'TPSA', value: pubChem.tpsa, passes: pubChem.tpsa <= 140, guideline: '≤ 140 Å²' },
+    ]),
+    ruleCard('Egan filter', [
+      { label: 'XLogP', value: pubChem.xlogp, passes: pubChem.xlogp <= 5.88, guideline: '≤ 5.88' },
+      { label: 'TPSA', value: pubChem.tpsa, passes: pubChem.tpsa <= 131.6, guideline: '≤ 131.6 Å²' },
+    ]),
+  ].join('');
   const activityRows = (chembl.hits || []).slice(0, 5).map((hit) => `
     <tr><td>${escapeHtml(hit.name || hit.chemblId || 'Record')}</td><td>${escapeHtml(hit.chemblId || 'N/A')}</td><td>${escapeHtml(hit.maxPhase ?? 'N/A')}</td></tr>
   `).join('');
@@ -241,27 +315,36 @@ function renderToolReports(sources, scores) {
         <button type="button" class="report-tab" data-report-tab="tox-report">Safety</button>
       </div>
       <section id="pass-report" class="report-panel active" data-report-panel>
-        <div class="report-title"><div><p class="section-kicker">Public activity context</p><h3>Activity report</h3></div><div class="report-score">${scores.passPost}<small>/100</small>${badge(scores.passPost)}</div></div>
-        <p class="report-explanation">Public compound matches and development-stage context related to this structure.</p>
-        ${chembl.hits?.length ? `<table class="report-table"><thead><tr><th>Compound</th><th>ChEMBL ID</th><th>Max phase</th></tr></thead><tbody>${activityRows}</tbody></table>` : '<p class="muted">No ChEMBL activity context was returned.</p>'}
+        <div class="report-title"><div><p class="section-kicker">Heuristic activity triage</p><h3>PASS/POST-style prioritization</h3></div><div class="report-score">${scores.passPost}<small>/100</small>${badge(scores.passPost)}</div></div>
+        <p class="report-explanation">This ToxiScreen score is a rule-based prioritization signal, not an activity probability and not an output from the PASS or POST prediction models.</p>
+        ${chembl.hits?.length ? `<h4 class="report-subheading">ChEMBL compound matches (context only)</h4><table class="report-table"><thead><tr><th>Compound</th><th>ChEMBL ID</th><th>Max phase</th></tr></thead><tbody>${activityRows}</tbody></table>` : '<p class="muted">No ChEMBL compound matches were returned.</p>'}
       </section>
       <section id="adme-report" class="report-panel" data-report-panel>
-        <div class="report-title"><div><p class="section-kicker">Molecular descriptors</p><h3>Properties report</h3></div><div class="report-score">${scores.adme}<small>/100</small>${badge(scores.adme)}</div></div>
-        <p class="report-explanation">Key molecular descriptors retrieved from public chemistry data.</p>
+        <div class="report-title"><div><p class="section-kicker">SwissADME-inspired property view</p><h3>Physicochemical properties</h3></div><div class="report-score">${scores.adme}<small>/100</small>${badge(scores.adme)}</div></div>
+        <p class="report-explanation">Descriptors below are retrieved from PubChem. Guideline filters are calculated from those descriptors and are not a substitute for a validated ADME model.</p>
         <div class="report-metrics">
+          ${descriptor('Molecular formula', pubChem.formula)}
           ${descriptor('Molecular weight', pubChem.molecularWeight ? `${pubChem.molecularWeight} g/mol` : null)}
-          ${descriptor('XlogP', pubChem.xlogp)}
+          ${descriptor('Lipophilicity (XLogP)', pubChem.xlogp)}
           ${descriptor('TPSA', pubChem.tpsa ? `${pubChem.tpsa} A²` : null)}
           ${descriptor('H-bond donors', pubChem.hBondDonors)}
           ${descriptor('H-bond acceptors', pubChem.hBondAcceptors)}
           ${descriptor('Rotatable bonds', pubChem.rotatableBonds)}
+          ${descriptor('Molecular complexity', pubChem.complexity)}
+          ${descriptor('InChIKey', pubChem.inchiKey)}
         </div>
+        <h4 class="report-subheading">Drug-likeness guideline filters</h4>
+        <div class="rule-checks">${drugLikenessRules}</div>
+        <h4 class="report-subheading">ADME properties not provided by current sources</h4>
+        <p class="report-explanation">Water solubility, gastrointestinal absorption, blood-brain barrier penetration, and CYP interaction predictions are not currently retrieved or modeled. They are left unreported rather than estimated.</p>
+        ${pubChem.structureImage ? `<img class="structure-image" src="${escapeHtml(pubChem.structureImage)}" alt="2D molecular structure from PubChem" loading="lazy" />` : ''}
+        ${pubChem.smiles ? `<p class="smiles-line"><span>Canonical SMILES:</span> ${escapeHtml(pubChem.smiles)}</p>` : ''}
       </section>
       <section id="tox-report" class="report-panel" data-report-panel>
-        <div class="report-title"><div><p class="section-kicker">Risk context</p><h3>Safety report</h3></div><div class="report-score">${scores.hazardTriage}<small>/100</small>${badge(scores.hazardTriage)}</div></div>
-        <p class="report-explanation">Potential alerts and public toxicology context for further review.</p>
+        <div class="report-title"><div><p class="section-kicker">Heuristic safety screening</p><h3>Mutagenicity &amp; toxicology signals</h3></div><div class="report-score">${scores.hazardTriage}<small>/100</small>${badge(scores.hazardTriage)}</div></div>
+        <p class="report-explanation">The mutagenicity value is a ToxiScreen heuristic signal based on configured alert terms and source availability. It is not a validated mutagenicity model output or experimental result.</p>
         <div class="alert-list">${alerts}</div>
-        <div class="report-metrics">${descriptor('Mutagenicity signal', scores.mutagenicity)}${descriptor('Sources returned', sources.length)}${descriptor('Confidence', `${scores.confidence}/100`)}</div>
+        <div class="report-metrics">${descriptor('Mutagenicity screening signal', scores.mutagenicity)}${descriptor('Toxicity context signal', scores.toxicity)}${descriptor('Public sources returned', sources.length)}</div>
       </section>
     </div>
   `;
@@ -308,21 +391,29 @@ function prepareReview() {
   saveAssessmentBtn.classList.toggle('hidden', !currentToken);
 }
 
-async function fetchJson(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
-  });
+async function fetchJson(url, options = {}, { timeoutMs = 20000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-  const payload = await response.json();
-  if (!response.ok) {
-    throw new Error(payload.error || 'Request failed');
+  try {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+      },
+      signal: options.signal ?? controller.signal,
+    });
+
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error || 'Request failed');
+    }
+
+    return payload;
+  } finally {
+    clearTimeout(timer);
   }
-
-  return payload;
 }
 
 async function handleAuth(mode) {
@@ -494,24 +585,85 @@ batchStartBtn.addEventListener('click', async () => {
   batchCancelled = false;
   updateBatchControls(true);
   batchResults = [];
+  renderBatchResults();
   let completed = 0;
   const queue = [...batchEntries.entries()];
+  const chunkSize = 25;
   const worker = async () => {
     while (queue.length) {
       while (batchPaused && !batchCancelled) await new Promise((resolve) => setTimeout(resolve, 250));
       if (batchCancelled) return;
-      const [, query] = queue.shift();
+
+      const chunk = queue.splice(0, chunkSize);
+      if (!chunk.length) break;
+      const queries = chunk.map(([, q]) => q);
+
       try {
-        const result = await fetchJson('/api/predict', {
+        const batchResponse = await fetchJson('/api/predict/batch', {
           method: 'POST',
-          body: JSON.stringify({ query, inputType: 'smiles' }),
+          body: JSON.stringify({ queries, inputType: 'smiles' }),
         });
-        batchResults.push({ query, status: result.overview.status, confidence: result.scores.confidence, toxicity: result.scores.toxicity, mutagenicity: result.scores.mutagenicity, adme: result.scores.adme, error: '' });
-      } catch (error) {
-        batchResults.push({ query, status: '', confidence: '', toxicity: '', mutagenicity: '', adme: '', error: error.message });
+
+        if (Array.isArray(batchResponse.results)) {
+          for (const item of batchResponse.results) {
+            if (item.success && item.data) {
+              const res = item.data;
+              batchResults.push({
+                query: item.query,
+                status: res.overview?.status || 'Assessed',
+                confidence: res.scores?.confidence ?? '',
+                toxicity: res.scores?.toxicity ?? '',
+                mutagenicity: res.scores?.mutagenicity ?? '',
+                adme: res.scores?.adme ?? '',
+                error: '',
+              });
+            } else {
+              batchResults.push({
+                query: item.query,
+                status: '',
+                confidence: '',
+                toxicity: '',
+                mutagenicity: '',
+                adme: '',
+                error: item.error || 'Lookup failed',
+              });
+            }
+          }
+        }
+      } catch (_err) {
+        // Resilient fallback: process chunk item-by-item if batch fails
+        for (const query of queries) {
+          try {
+            const result = await fetchJson('/api/predict', {
+              method: 'POST',
+              body: JSON.stringify({ query, inputType: 'smiles' }),
+            });
+            batchResults.push({
+              query,
+              status: result.overview?.status || 'Assessed',
+              confidence: result.scores?.confidence ?? '',
+              toxicity: result.scores?.toxicity ?? '',
+              mutagenicity: result.scores?.mutagenicity ?? '',
+              adme: result.scores?.adme ?? '',
+              error: '',
+            });
+          } catch (error) {
+            batchResults.push({
+              query,
+              status: '',
+              confidence: '',
+              toxicity: '',
+              mutagenicity: '',
+              adme: '',
+              error: error.message || 'Lookup failed',
+            });
+          }
+        }
       }
-      completed += 1;
-      batchStatus.textContent = `Processed ${completed.toLocaleString()} of ${batchEntries.length.toLocaleString()} entries.`;
+
+      completed += chunk.length;
+      batchStatus.textContent = `Processed ${Math.min(completed, batchEntries.length).toLocaleString()} of ${batchEntries.length.toLocaleString()} entries.`;
+      renderBatchResults();
     }
   };
   const workerCount = Number(batchSpeed.value) || 10;
@@ -519,6 +671,7 @@ batchStartBtn.addEventListener('click', async () => {
   batchStatus.textContent = batchCancelled
     ? `Batch cancelled: ${batchResults.length.toLocaleString()} results retained.`
     : `Batch complete: ${batchResults.length.toLocaleString()} results ready.`;
+  renderBatchResults();
   updateBatchControls(false);
   batchStartBtn.disabled = false;
 });
