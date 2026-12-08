@@ -1,0 +1,282 @@
+/* Results-only presentation layer.
+   Loaded after styles.css so the rest of the app keeps its original theme. */
+
+.results-panel {
+  --panel: #ffffff;
+  --panel-alt: #f8fafc;
+  --text: #1e293b;
+  --muted: #64748b;
+  --accent: #d9381e;
+  --accent-2: #0284c7;
+  --pink: #e11d48;
+  --blue: #0284c7;
+  --violet: #7c3aed;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --border: #cbd5e1;
+  background: #ffffff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.results-panel .panel-heading {
+  border-bottom: 2px solid var(--accent);
+}
+
+.results-panel .panel-heading h2 {
+  color: #0f172a;
+}
+
+.results-panel .section-kicker {
+  color: var(--accent);
+}
+
+.results-panel .panel-icon {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.results-panel .results-empty {
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  background: #f8fafc;
+}
+
+.results-panel .summary-box {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 6px;
+}
+
+.results-panel .result-heading h3 {
+  color: #0f172a;
+}
+
+.results-panel .confidence-mark,
+.results-panel .report-score {
+  color: var(--accent);
+}
+
+.results-panel .result-status {
+  color: var(--accent-2);
+}
+
+.results-panel .confidence-copy,
+.results-panel .notes-list,
+.results-panel .methodology-note,
+.results-panel .report-explanation,
+.results-panel .muted {
+  color: var(--muted);
+}
+
+.results-panel .notes-list span::before {
+  color: var(--accent);
+}
+
+.results-panel .report-tabs {
+  border-bottom: 2px solid var(--accent);
+  background: #f1f5f9;
+  padding: 4px 4px 0;
+}
+
+.results-panel .report-tab {
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.results-panel .report-tabs .report-tab:nth-child(n).active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.results-panel .report-panel {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+
+.results-panel .report-title h3 {
+  color: #0f172a;
+}
+
+.results-panel .report-subheading {
+  color: #0f172a;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.results-panel .report-table {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.results-panel .report-table th,
+.results-panel .report-table td {
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.results-panel .report-table th {
+  background: #eef2f7;
+  color: #334155;
+}
+
+.results-panel .report-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.results-panel .report-metric,
+.results-panel .rule-check,
+.results-panel .descriptor,
+.results-panel .profile-block {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+}
+
+.results-panel .report-metric span,
+.results-panel .descriptor span,
+.results-panel .rule-check > div span,
+.results-panel .rule-check p {
+  color: var(--muted);
+}
+
+.results-panel .rule-within > b {
+  color: #15803d;
+}
+
+.results-panel .rule-outside > b {
+  color: #b45309;
+}
+
+.results-panel .alert-chip {
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+}
+
+.results-panel .adme-tag {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.results-panel .adme-positive {
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+}
+
+.results-panel .adme-negative {
+  color: #991b1b;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+}
+
+.results-panel .adme-neutral {
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+}
+
+.results-panel .score-low {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.results-panel .score-medium {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.results-panel .score-high {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.results-panel .sources-list {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f8fafc;
+  padding: 14px;
+}
+
+.results-panel .sources-list summary {
+  color: #0f172a;
+}
+
+.results-panel .sources-list summary::after {
+  color: var(--accent);
+}
+
+.results-panel .source-item {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.results-panel .source-item strong,
+.results-panel .smiles-line span {
+  color: var(--accent);
+}
+
+.results-panel .source-meta,
+.results-panel .smiles-line,
+.results-panel .hit-smiles {
+  color: var(--muted);
+}
+
+.results-panel .structure-image {
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.results-panel button {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.results-panel button.secondary {
+  background: #e2e8f0;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.results-panel button.secondary:hover {
+  background: #cbd5e1;
+}
+
+.results-panel .status-box,
+.results-panel .history-item {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+@media (max-width: 800px) {
+  .results-panel {
+    padding: 16px;
+  }
+
+  .results-panel .report-tabs {
+    overflow-x: auto;
+  }
+
+  .results-panel .report-table {
+    display: block;
+    overflow-x: auto;
+  }
+}

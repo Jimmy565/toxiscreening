@@ -210,3 +210,28 @@ test('ToxiScreen returns cached result on subsequent queries', async () => {
   const data = JSON.parse(second.body);
   assert.equal(data.cached, true);
 });
+
+test('ToxiScreen ADME endpoint predicts from submitted descriptors', async () => {
+  const response = await request('/api/adme', {
+    molecularWeight: 180.16,
+    xlogp: 1.2,
+    tpsa: 63.6,
+    hBondDonors: 1,
+    hBondAcceptors: 4,
+    rotatableBonds: 3,
+    smiles: 'CC(=O)OC1=CC=CC=C1C(=O)O',
+  });
+
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.model, 'ToxiScreen ADME model v2');
+  assert.equal(data.adme.coverage, 6);
+  assert.equal(data.adme.giAbsorption, 'High');
+  assert.ok(typeof data.adme.score === 'number');
+});
+
+test('ToxiScreen ADME endpoint rejects requests without descriptors or query', async () => {
+  const response = await request('/api/adme', {});
+  assert.equal(response.status, 400);
+  assert.match(response.body, /descriptors|query/i);
+});

@@ -258,7 +258,83 @@ function renderProfileDetails(sources, scores) {
   `;
 }
 
-function renderToolReports(sources, scores) {
+function estimateAdme(properties) {
+  const number = (value) => (value === null || value === undefined || value === ''
+    || !Number.isFinite(Number(value)) ? null : Number(value));
+  const mw = number(properties.molecularWeight);
+  const xlogp = number(properties.xlogp);
+  const tpsa = number(properties.tpsa);
+  const hbd = number(properties.hBondDonors);
+  const hba = number(properties.hBondAcceptors);
+  const rb = number(properties.rotatableBonds);
+  const smiles = typeof properties.smiles === 'string' ? properties.smiles : '';
+  const withoutHalogens = smiles.replace(/Cl|Br/g, '');
+  const aromaticAtoms = (withoutHalogens.match(/[a-z]/g) || []).length;
+  const heavyAtoms = (smiles.match(/Cl|Br|[A-Z][a-z]?|[bcnops]/g) || []).length;
+  const aromaticProportion = heavyAtoms ? Math.min(1, aromaticAtoms / heavyAtoms) : 0;
+  const coverage = [mw, xlogp, tpsa, hbd, hba, rb].filter((value) => value !== null).length;
+
+  let solubility = null;
+  if (mw !== null && xlogp !== null && rb !== null) {
+    const logS = 0.16 - 0.63 * xlogp - 0.0062 * mw + 0.066 * rb - 0.74 * aromaticProportion;
+    solubility = {
+      logS,
+      mgPerMl: Math.pow(10, logS) * mw,
+      label: logS >= -2 ? 'Soluble' : logS >= -4 ? 'Moderately soluble' : 'Poorly soluble',
+    };
+  }
+
+  const giAbsorption = xlogp !== null && tpsa !== null
+    ? (tpsa <= 131.6 && xlogp >= -0.4 && xlogp <= 5.88 ? 'High' : 'Low')
+    : null;
+  const bbbPermeant = xlogp !== null && tpsa !== null
+    ? (tpsa <= 90 && xlogp >= -1 && xlogp <= 4 ? 'Yes' : 'No')
+    : null;
+
+  let pgpSubstrate = null;
+  if (mw !== null && tpsa !== null) {
+    const signals = [
+      mw > 400,
+      tpsa > 60,
+      (hbd || 0) > 1,
+      xlogp !== null && xlogp > 2,
+    ].filter(Boolean).length;
+    pgpSubstrate = signals >= 3 ? 'Likely substrate' : 'Unlikely substrate';
+  }
+
+  let cypRisk = null;
+  if (mw !== null && xlogp !== null) {
+    const signals = [
+      xlogp >= 2,
+      xlogp >= 2.5 && (tpsa === null ? 999 : tpsa) <= 90,
+      (hba || 0) >= 4,
+      mw <= 500,
+    ].filter(Boolean).length;
+    cypRisk = signals >= 4 ? 'High' : signals >= 3 ? 'Moderate' : 'Low';
+  }
+
+  const logKp = mw !== null && xlogp !== null
+    ? -2.7 + 0.71 * xlogp - 0.0061 * mw - Math.log10(3600)
+    : null;
+
+  return {
+    mw,
+    xlogp,
+    tpsa,
+    hbd,
+    hba,
+    rb,
+    coverage,
+    solubility,
+    giAbsorption,
+    bbbPermeant,
+    pgpSubstrate,
+    cypRisk,
+    logKp,
+  };
+}
+
+function renderToolReports(sources, scores, admeModel) {
   const pubChem = sources.find((source) => source.source === 'PubChem') || {};
   const chembl = sources.find((source) => source.source === 'ChEMBL') || {};
   const badge = (score) => {
@@ -306,12 +382,29 @@ function renderToolReports(sources, scores) {
   const alerts = scores.alerts?.length
     ? scores.alerts.map((alert) => `<span class="alert-chip">${escapeHtml(alert)}</span>`).join('')
     : '<span class="muted">No configured alert terms detected.</span>';
+  const adme = admeModel && admeModel.coverage !== undefined ? admeModel : estimateAdme(pubChem);
+  const admeTag = (value) => {
+    if (!value) return '<span class="muted">N/A</span>';
+    const tone = /^(High|Yes|Soluble)/.test(value)
+      ? 'adme-positive'
+      : /^(Low|No|Poorly)/.test(value)
+        ? 'adme-negative'
+        : 'adme-neutral';
+    return `<span class="adme-tag ${tone}">${escapeHtml(value)}</span>`;
+  };
+  const propertyRow = (label, value) => `<tr><td>${label}</td><td>${escapeHtml(value ?? 'N/A')}</td></tr>`;
+  const pharmacokineticRow = (label, value, basis) => `<tr><td>${label}</td><td>${admeTag(value)}</td><td>${escapeHtml(basis)}</td></tr>`;
+  const solubilityValue = adme.solubility
+    ? (adme.solubility.mgPerMl >= 1
+      ? `${adme.solubility.mgPerMl.toFixed(2)} mg/mL`
+      : `${(adme.solubility.mgPerMl * 1000).toFixed(1)} µg/mL`)
+    : null;
 
   return `
     <div class="tool-reports">
       <div class="report-tabs" role="tablist" aria-label="Screening reports">
         <button type="button" class="report-tab active" data-report-tab="pass-report">Activity</button>
-        <button type="button" class="report-tab" data-report-tab="adme-report">Properties</button>
+        <button type="button" class="report-tab" data-report-tab="adme-report">ADME model</button>
         <button type="button" class="report-tab" data-report-tab="tox-report">Safety</button>
       </div>
       <section id="pass-report" class="report-panel active" data-report-panel>
@@ -320,23 +413,46 @@ function renderToolReports(sources, scores) {
         ${chembl.hits?.length ? `<h4 class="report-subheading">ChEMBL compound matches (context only)</h4><table class="report-table"><thead><tr><th>Compound</th><th>ChEMBL ID</th><th>Max phase</th></tr></thead><tbody>${activityRows}</tbody></table>` : '<p class="muted">No ChEMBL compound matches were returned.</p>'}
       </section>
       <section id="adme-report" class="report-panel" data-report-panel>
-        <div class="report-title"><div><p class="section-kicker">SwissADME-inspired property view</p><h3>Physicochemical properties</h3></div><div class="report-score">${scores.adme}<small>/100</small>${badge(scores.adme)}</div></div>
-        <p class="report-explanation">Descriptors below are retrieved from PubChem. Guideline filters are calculated from those descriptors and are not a substitute for a validated ADME model.</p>
+        <div class="report-title"><div><p class="section-kicker">${escapeHtml(adme.model || 'ToxiScreen ADME model v2')}</p><h3>ADME &amp; pharmacokinetics predictions</h3></div><div class="report-score">${scores.adme}<small>/100</small>${badge(scores.adme)}</div></div>
+        <p class="report-explanation">The model converts retrieved physicochemical descriptors into standard rule-based ADME predictions (ESOL solubility, Egan absorption, BOILED-Egg permeability, Potts &amp; Guy skin permeation) and drug-likeness filters. These are decision-support estimates, not experimental measurements or official SwissADME results.</p>
+
+        <h4 class="report-subheading">Physicochemical properties — PubChem</h4>
+        <table class="report-table">
+          <tbody>
+            ${propertyRow('Molecular formula', pubChem.formula)}
+            ${propertyRow('Molecular weight', pubChem.molecularWeight ? `${pubChem.molecularWeight} g/mol` : null)}
+            ${propertyRow('Lipophilicity (XLogP)', pubChem.xlogp)}
+            ${propertyRow('Topological polar surface area (TPSA)', pubChem.tpsa ? `${pubChem.tpsa} Å²` : null)}
+            ${propertyRow('H-bond donors', pubChem.hBondDonors)}
+            ${propertyRow('H-bond acceptors', pubChem.hBondAcceptors)}
+            ${propertyRow('Rotatable bonds', pubChem.rotatableBonds)}
+            ${propertyRow('Molecular complexity', pubChem.complexity)}
+            ${propertyRow('InChIKey', pubChem.inchiKey)}
+          </tbody>
+        </table>
+
+        <h4 class="report-subheading">Water solubility — ESOL model</h4>
         <div class="report-metrics">
-          ${descriptor('Molecular formula', pubChem.formula)}
-          ${descriptor('Molecular weight', pubChem.molecularWeight ? `${pubChem.molecularWeight} g/mol` : null)}
-          ${descriptor('Lipophilicity (XLogP)', pubChem.xlogp)}
-          ${descriptor('TPSA', pubChem.tpsa ? `${pubChem.tpsa} A²` : null)}
-          ${descriptor('H-bond donors', pubChem.hBondDonors)}
-          ${descriptor('H-bond acceptors', pubChem.hBondAcceptors)}
-          ${descriptor('Rotatable bonds', pubChem.rotatableBonds)}
-          ${descriptor('Molecular complexity', pubChem.complexity)}
-          ${descriptor('InChIKey', pubChem.inchiKey)}
+          ${descriptor('Predicted log S', adme.solubility ? adme.solubility.logS.toFixed(2) : null)}
+          ${descriptor('Predicted solubility', solubilityValue)}
+          ${descriptor('Solubility class', adme.solubility?.label)}
         </div>
+
+        <h4 class="report-subheading">Pharmacokinetics — model predictions</h4>
+        <table class="report-table">
+          <thead><tr><th>Property</th><th>Prediction</th><th>Method / rule</th></tr></thead>
+          <tbody>
+            ${pharmacokineticRow('GI absorption', adme.giAbsorption, 'Egan rule: TPSA ≤ 131.6 Å² and −0.4 ≤ XLogP ≤ 5.88')}
+            ${pharmacokineticRow('BBB permeant', adme.bbbPermeant, 'BOILED-Egg-style rule: TPSA ≤ 90 Å² and −1 ≤ XLogP ≤ 4')}
+            ${pharmacokineticRow('P-gp substrate', adme.pgpSubstrate, adme.pgpProbability === null || adme.pgpProbability === undefined ? 'Descriptor heuristic: MW, TPSA, H-bond donors, lipophilicity' : `Descriptor logistic model, p = ${Number(adme.pgpProbability).toFixed(2)}`)}
+            ${pharmacokineticRow('CYP450 inhibition risk', adme.cypRisk, adme.cypProbability === null || adme.cypProbability === undefined ? 'Descriptor heuristic: lipophilicity, TPSA, H-bond acceptors, MW' : `Descriptor logistic model, p = ${Number(adme.cypProbability).toFixed(2)}`)}
+            <tr><td>Skin permeation (log Kp)</td><td><strong>${adme.logKp === null ? 'N/A' : adme.logKp.toFixed(2)}</strong></td><td>Potts &amp; Guy estimate, log Kp (cm/h)</td></tr>
+          </tbody>
+        </table>
+        <p class="methodology-note">Model coverage: ${adme.coverage}/6 physicochemical descriptors${adme.confidence === undefined ? '' : ` · Model confidence: ${adme.confidence}/100`}. Missing descriptors are shown as N/A rather than imputed. Predictions are decision-support estimates and require experimental confirmation.</p>
+
         <h4 class="report-subheading">Drug-likeness guideline filters</h4>
         <div class="rule-checks">${drugLikenessRules}</div>
-        <h4 class="report-subheading">ADME properties not provided by current sources</h4>
-        <p class="report-explanation">Water solubility, gastrointestinal absorption, blood-brain barrier penetration, and CYP interaction predictions are not currently retrieved or modeled. They are left unreported rather than estimated.</p>
         ${pubChem.structureImage ? `<img class="structure-image" src="${escapeHtml(pubChem.structureImage)}" alt="2D molecular structure from PubChem" loading="lazy" />` : ''}
         ${pubChem.smiles ? `<p class="smiles-line"><span>Canonical SMILES:</span> ${escapeHtml(pubChem.smiles)}</p>` : ''}
       </section>
@@ -364,7 +480,7 @@ function renderResult(payload) {
       <p class="methodology-note">${escapeHtml(limitations || 'Preliminary screening signals require expert and experimental confirmation.')}</p>
     </div>
 
-    ${renderToolReports(sources, scores)}
+    ${renderToolReports(sources, scores, payload.adme)}
     ${renderSources(sources)}
   `;
 

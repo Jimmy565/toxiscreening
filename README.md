@@ -6,7 +6,13 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 
 - Search by compound name or SMILES
 - Direct SMILES lookup through PubChem when a structure string is entered
-- Tool-inspired profile views for PASS/POST-style activity, SwissADME-style descriptors, and ToxiScreen hazard triage
+- Tool-inspired profile views for PASS/POST-style activity and ToxiScreen hazard triage
+- Built-in ADME model v2 that turns PubChem descriptors into:
+  - ESOL water-solubility estimates (log S, mg/mL, solubility class)
+  - Egan gastrointestinal absorption and BOILED-Egg blood-brain barrier calls
+  - Potts & Guy skin-permeation estimate (log Kp)
+  - P-gp substrate and CYP450 inhibition likelihoods
+  - Lipinski, Veber, and Egan drug-likeness filters
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
 - Queries public online sources:
   - PubChem
@@ -52,6 +58,26 @@ The installed app still needs an internet connection for public database lookups
 ## Public testing
 
 For feedback, testers can open the [GitHub issue form](https://github.com/Jimmy565/toxiscreening/issues/new). Ask them to include the compound entered, the browser/device used, what they expected, what happened, and any screenshot that does not contain private data.
+
+## ADME model API
+
+`POST /api/adme` runs the model directly. Send either PubChem-style descriptors or a compound query:
+
+```json
+{
+  "molecularWeight": 180.16,
+  "xlogp": 1.2,
+  "tpsa": 63.6,
+  "hBondDonors": 1,
+  "hBondAcceptors": 4,
+  "rotatableBonds": 3,
+  "smiles": "CC(=O)OC1=CC=CC=C1C(=O)O"
+}
+```
+
+or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes the full prediction, descriptor coverage, model confidence, and an ADME risk score (higher = more liabilities to review). Every `/api/predict` compound result also includes the same `adme` object.
+
+The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation.
 
 ## Notes
 

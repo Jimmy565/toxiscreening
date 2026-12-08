@@ -1,8 +1,9 @@
-const CACHE_NAME = 'toxiscreen-shell-v9';
+const CACHE_NAME = 'toxiscreen-shell-v11';
 const APP_SHELL = [
   '/',
-  '/styles.css?v=20261008',
-  '/app.js?v=20261008',
+  '/styles.css?v=20261210',
+  '/results.css?v=20261210',
+  '/app.js?v=20261210',
   '/manifest.json',
 ];
 
