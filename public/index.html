@@ -1,31 +1,27 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ToxiScreen</title>
-    <meta name="description" content="ToxiScreen is an early-stage compound screening workspace using public chemistry and toxicology databases." />
-    <meta property="og:title" content="ToxiScreen Hub | Compound screening workspace" />
-    <meta property="og:description" content="Help test an early-stage compound screening workflow across public chemistry and toxicology sources." />
+    <title>SwissADME & WebPASS Screening Hub</title>
+    <meta name="description" content="Professional pharmacokinetics, drug-likeness, and medicinal chemistry prediction workspace inspired by SwissADME and WebPASS." />
+    <meta property="og:title" content="SwissADME & WebPASS Screening Hub" />
+    <meta property="og:description" content="Physicochemical properties, lipophilicity, water solubility, pharmacokinetics, and toxicity prediction." />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://toxiscreen-hub.onrender.com/" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="ToxiScreen Hub | Compound screening workspace" />
-    <meta name="twitter:description" content="Help test an early-stage compound screening workflow using public data sources." />
-    <link rel="stylesheet" href="styles.css?v=20261008" />
+    <link rel="stylesheet" href="styles.css?v=20261009" />
     <link rel="manifest" href="manifest.json" />
-    <meta name="theme-color" content="#07111c" />
+    <meta name="theme-color" content="#d9381e" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
         <div>
-          <p class="eyebrow"><span class="live-dot"></span> Drug safety / screening</p>
-          <h1>ToxiScreen Hub</h1>
-          <p class="topbar-copy">A practical evidence workspace for early compound triage.</p>
+          <p class="eyebrow"><span class="live-dot"></span> SwissDrugDesign &amp; WebPASS Inspired</p>
+          <h1>SwissADME &amp; WebPASS Hub</h1>
+          <p class="topbar-copy">Free web tool to evaluate pharmacokinetics, drug-likeness and medicinal chemistry friendliness.</p>
         </div>
         <div class="topbar-meta">
-          <span class="status-pill"><span class="status-dot"></span> Public sources online</span>
+          <span class="status-pill"><span class="status-dot"></span> Public databases online</span>
           <span id="session-label" class="session-label">Guest session</span>
           <button type="button" id="feedback-btn" class="account-button feedback-button">Give feedback</button>
           <button type="button" id="install-btn" class="account-button hidden">Install app</button>
@@ -36,23 +32,23 @@
       <nav class="stepper" aria-label="Screening progress">
         <div class="step-item active" data-step-indicator="1"><span>01</span><strong>Account</strong></div>
         <div class="step-line"></div>
-        <div class="step-item" data-step-indicator="2"><span>02</span><strong>Compound</strong></div>
+        <div class="step-item" data-step-indicator="2"><span>02</span><strong>Molecule / Sequence</strong></div>
         <div class="step-line"></div>
-        <div class="step-item" data-step-indicator="3"><span>03</span><strong>Results</strong></div>
+        <div class="step-item" data-step-indicator="3"><span>03</span><strong>Prediction Results</strong></div>
         <div class="step-line"></div>
-        <div class="step-item" data-step-indicator="4"><span>04</span><strong>Review</strong></div>
+        <div class="step-item" data-step-indicator="4"><span>04</span><strong>Review &amp; Export</strong></div>
       </nav>
 
       <main class="wizard-layout">
         <section class="wizard-step active" data-step="1">
           <section class="panel auth-panel step-panel">
             <div class="panel-heading">
-              <div><p class="section-kicker">Workspace</p><h2>Account access</h2></div>
+              <div><p class="section-kicker">Workspace access</p><h2>Researcher login / registration</h2></div>
               <span class="panel-icon">01</span>
             </div>
             <div class="auth-form">
               <label for="username">Username</label>
-              <input id="username" type="text" placeholder="demo_user" autocomplete="username" />
+              <input id="username" type="text" placeholder="researcher_01" autocomplete="username" />
               <label for="password">Password</label>
               <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" />
               <div class="auth-actions">
@@ -67,38 +63,38 @@
         <section class="wizard-step" data-step="2">
           <section class="panel search-panel featured-panel step-panel">
             <div class="panel-heading">
-              <div><p class="section-kicker">Start here</p><h2>Run a screening check</h2></div>
+              <div><p class="section-kicker">Input molecule or sequence</p><h2>Prediction submission</h2></div>
               <span class="panel-icon accent-icon">02</span>
             </div>
-            <p class="panel-intro">Enter one new compound below, or upload your full SMILES list for batch screening.</p>
+            <p class="panel-intro">Enter molecule name, SMILES string, or biological sequence below, or upload a batch dataset for high-throughput screening.</p>
             <form id="screening-form">
-              <label for="input-type">What are you entering?</label>
+              <label for="input-type">Input data type</label>
               <select id="input-type" name="inputType">
                 <option value="auto">Auto-detect</option>
-                <option value="name">Compound name</option>
+                <option value="name">Molecule name / identifier</option>
                 <option value="smiles">SMILES structure</option>
                 <option value="protein">Protein sequence</option>
                 <option value="dna">DNA sequence</option>
               </select>
-              <label for="query">Compound, protein, or DNA input</label>
-              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin, MKTAYIAKQRQEL, or ATGCGTACGTAGCTAG" required />
-              <button type="submit"><span>Assess compound</span><span aria-hidden="true">&#8594;</span></button>
+              <label for="query">Molecule name, SMILES, or sequence</label>
+              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin, sunitinib, or CC(=O)Oc1ccccc1C(=O)O" required />
+              <button type="submit"><span>Run prediction &amp; evaluation</span><span aria-hidden="true">&#8594;</span></button>
             </form>
             <div class="source-list">
-              <h3><span class="source-status"></span> Connected public sources</h3>
-              <ul><li>PubChem</li><li>ChEMBL</li><li>EPA CompTox</li></ul>
+              <h3><span class="source-status"></span> Integrated public registries</h3>
+              <ul><li>PubChem (Physicochemical properties &amp; 2D structure)</li><li>ChEMBL (Bioactivity &amp; WebPASS-style activity profiles)</li><li>EPA CompTox (Toxicological inventory &amp; LD50 context)</li></ul>
             </div>
             <div class="batch-box">
-              <p class="section-kicker">Data workspace</p>
-              <h3>Feed a compound dataset</h3>
-              <p class="muted">Upload a CSV with a SMILES column, an ID followed by SMILES, or paste one SMILES per line.</p>
+              <p class="section-kicker">High-throughput batch screening</p>
+              <h3>Upload SMILES dataset</h3>
+              <p class="muted">Upload CSV / TXT containing SMILES columns or paste multiple SMILES (one per line).</p>
               <input id="batch-file" type="file" accept=".txt,.csv,text/plain,text/csv" />
-              <label for="batch-text">Or paste CSV/SMILES data</label>
-              <textarea id="batch-text" rows="4" placeholder="smiles&#10;CCO&#10;CC(=O)Oc1ccccc1C(=O)O"></textarea>
+              <label for="batch-text">Or paste batch data</label>
+              <textarea id="batch-text" rows="3" placeholder="smiles&#10;CCO&#10;CC(=O)Oc1ccccc1C(=O)O"></textarea>
               <label for="batch-speed">Processing speed</label>
               <select id="batch-speed">
-                <option value="4">Steady - 4 compounds at once</option>
-                <option value="10" selected>Rapid - 10 compounds at once</option>
+                <option value="12">Rapid - 12 parallel streams</option>
+                <option value="25" selected>High-Throughput - 25 parallel streams</option>
               </select>
               <div class="batch-actions"><button type="button" id="batch-use-text-btn" class="secondary">Use pasted data</button><button type="button" id="batch-start-btn" class="secondary" disabled>Start batch</button><button type="button" id="batch-pause-btn" class="secondary hidden">Pause</button><button type="button" id="batch-cancel-btn" class="secondary hidden">Cancel</button><button type="button" id="batch-download-btn" class="secondary hidden">Download CSV</button></div>
               <div id="batch-status" class="status-box hidden"></div>
@@ -111,12 +107,12 @@
         <section class="wizard-step" data-step="3">
           <section class="panel results-panel step-panel">
             <div class="panel-heading">
-              <div><p class="section-kicker">Evidence review</p><h2>Assessment results</h2></div>
+              <div><p class="section-kicker">SwissADME / WebPASS view</p><h2>Prediction Results</h2></div>
               <span class="panel-icon accent-icon">03</span>
             </div>
-            <div id="loader" class="loader hidden"><span class="spinner"></span> Querying public sources...</div>
-            <div id="results" class="results-empty"><p>Enter a compound to retrieve screening data from public online databases.</p></div>
-            <div class="save-actions"><button type="button" id="continue-review-btn">Continue to review <span aria-hidden="true">&#8594;</span></button></div>
+            <div id="loader" class="loader hidden"><span class="spinner"></span> Querying public databases &amp; computing ADME descriptors...</div>
+            <div id="results" class="results-empty"><p>Submit a molecule to view physicochemical properties, WebPASS activity spectra, and toxicological risk assessment.</p></div>
+            <div class="save-actions"><button type="button" id="continue-review-btn" class="hidden">Continue to review <span aria-hidden="true">&#8594;</span></button></div>
             <div class="step-actions"><button type="button" id="new-assessment-btn" class="secondary">Run another assessment</button></div>
           </section>
         </section>
@@ -124,19 +120,19 @@
         <section class="wizard-step" data-step="4">
           <section class="panel review-panel step-panel">
             <div class="panel-heading">
-              <div><p class="section-kicker">Final step</p><h2>Review and save</h2></div>
+              <div><p class="section-kicker">Archived workspace</p><h2>Review &amp; Export Assessment</h2></div>
               <span class="panel-icon accent-icon">04</span>
             </div>
-            <p class="panel-intro">Check the screening snapshot before adding it to your saved assessment history.</p>
+            <p class="panel-intro">Review your prediction snapshot before saving to your personal research log or exporting to CSV.</p>
             <div id="review-summary" class="review-summary"></div>
             <div class="save-actions">
-              <button type="button" id="save-assessment-btn">Save assessment</button>
+              <button type="button" id="save-assessment-btn">Save to research history</button>
               <button type="button" id="back-to-results" class="secondary">Back to results</button>
             </div>
             <div id="save-status" class="status-box hidden"></div>
             <div class="history-inline">
-              <p class="section-kicker">Saved history</p>
-              <div id="history-list" class="history-list"><p class="muted">Login to view your saved assessments.</p></div>
+              <p class="section-kicker">Saved assessment history</p>
+              <div id="history-list" class="history-list"><p class="muted">Login to view your saved assessment history.</p></div>
             </div>
           </section>
         </section>
@@ -145,33 +141,33 @@
       <dialog id="feedback-dialog" class="feedback-dialog">
         <form id="feedback-form" method="dialog">
           <div class="panel-heading">
-            <div><p class="section-kicker">Help improve ToxiScreen</p><h2>Send feedback</h2></div>
+            <div><p class="section-kicker">Support &amp; feedback</p><h2>Send scientific feedback</h2></div>
             <button type="button" id="close-feedback-btn" class="dialog-close" aria-label="Close feedback">&times;</button>
           </div>
-          <p class="panel-intro">Please use non-sensitive example compounds only.</p>
-          <label for="feedback-category">Type</label>
+          <p class="panel-intro">Please use non-sensitive example molecules only.</p>
+          <label for="feedback-category">Feedback category</label>
           <select id="feedback-category" name="category">
-            <option value="bug">Bug</option><option value="ux">Usability</option><option value="scientific">Scientific concern</option><option value="feature">Feature request</option><option value="other">Other</option>
+            <option value="bug">Bug report</option><option value="ux">Usability / UI</option><option value="scientific">Scientific concern / WebPASS</option><option value="feature">Feature request</option><option value="other">Other</option>
           </select>
           <label for="feedback-severity">Severity</label>
           <select id="feedback-severity" name="severity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
-          <label for="feedback-compound">Example compound, optional</label>
+          <label for="feedback-compound">Compound / Molecule name, optional</label>
           <input id="feedback-compound" name="compound" type="text" maxlength="2000" />
-          <label for="feedback-device">Browser/device, optional</label>
-          <input id="feedback-device" name="device" type="text" maxlength="2000" placeholder="Chrome on Android" />
+          <label for="feedback-device">Browser / Environment, optional</label>
+          <input id="feedback-device" name="device" type="text" maxlength="2000" placeholder="Chrome on Windows" />
           <label for="feedback-expected">What did you expect?</label>
           <textarea id="feedback-expected" name="expected" maxlength="2000" required></textarea>
-          <label for="feedback-actual">What happened?</label>
+          <label for="feedback-actual">What actually happened?</label>
           <textarea id="feedback-actual" name="actual" maxlength="2000" required></textarea>
           <label for="feedback-details">Additional details, optional</label>
           <textarea id="feedback-details" name="details" maxlength="2000"></textarea>
           <label for="feedback-contact">Contact, optional</label>
-          <input id="feedback-contact" name="contact" type="text" maxlength="2000" placeholder="Email or LinkedIn profile" />
+          <input id="feedback-contact" name="contact" type="text" maxlength="2000" placeholder="Email or institutional affiliation" />
           <div class="feedback-actions"><button type="submit">Submit feedback</button><button type="button" id="cancel-feedback-btn" class="secondary">Cancel</button></div>
           <div id="feedback-status" class="status-box hidden"></div>
         </form>
       </dialog>
     </div>
-    <script src="app.js?v=20261008"></script>
+    <script src="app.js?v=20261009"></script>
   </body>
 </html>
