@@ -1,31 +1,37 @@
 /* Results-only presentation layer.
-   Loaded after styles.css so the rest of the app keeps its original theme. */
+   Loaded after styles.css so the rest of the app keeps its original theme.
+   Visual language follows the supplied reference screenshots: orange report
+   banners, PASS-style activity table, SwissADME-style ADME panels, and the
+   three-column toxicity report. */
 
 .results-panel {
   --panel: #ffffff;
   --panel-alt: #f8fafc;
-  --text: #1e293b;
+  --text: #1f2933;
   --muted: #64748b;
-  --accent: #d9381e;
-  --accent-2: #0284c7;
-  --pink: #e11d48;
-  --blue: #0284c7;
-  --violet: #7c3aed;
-  --warning: #d97706;
-  --danger: #dc2626;
-  --border: #cbd5e1;
+  --orange: #f57c00;
+  --orange-dark: #e65100;
+  --orange-soft: #ffe0b2;
+  --orange-pale: #fff3e0;
+  --green: #66bb6a;
+  --green-dark: #43a047;
+  --yellow: #ffeb3b;
+  --red: #ef5350;
+  --border: #d0d7de;
   background: #ffffff;
   color: var(--text);
   border: 1px solid var(--border);
-  border-top: 4px solid var(--accent);
+  border-top: 5px solid var(--orange);
   border-radius: 8px;
-  padding: 24px;
+  padding: 22px;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
   font-family: Arial, Helvetica, sans-serif;
+  color-scheme: light;
 }
 
 .results-panel .panel-heading {
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 2px solid var(--orange);
+  padding-bottom: 12px;
 }
 
 .results-panel .panel-heading h2 {
@@ -33,13 +39,13 @@
 }
 
 .results-panel .section-kicker {
-  color: var(--accent);
+  color: var(--orange);
 }
 
 .results-panel .panel-icon {
   color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--orange);
+  border-color: var(--orange);
 }
 
 .results-panel .results-empty {
@@ -49,9 +55,9 @@
 }
 
 .results-panel .summary-box {
-  background: #f8fafc;
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
+  background: #fffdf8;
+  border: 1px solid #e6d7c3;
+  border-left: 4px solid var(--orange);
   border-radius: 6px;
 }
 
@@ -61,11 +67,11 @@
 
 .results-panel .confidence-mark,
 .results-panel .report-score {
-  color: var(--accent);
+  color: var(--orange);
 }
 
 .results-panel .result-status {
-  color: var(--accent-2);
+  color: var(--orange-dark);
 }
 
 .results-panel .confidence-copy,
@@ -77,79 +83,601 @@
 }
 
 .results-panel .notes-list span::before {
-  color: var(--accent);
+  color: var(--orange);
 }
 
+/* ---------- Report tabs ---------- */
+
 .results-panel .report-tabs {
-  border-bottom: 2px solid var(--accent);
-  background: #f1f5f9;
-  padding: 4px 4px 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 2px solid var(--orange);
+  background: var(--orange-pale);
+  padding: 5px 5px 0;
+  border-radius: 4px 4px 0 0;
 }
 
 .results-panel .report-tab {
-  border: 1px solid var(--border);
+  border: 1px solid #f0b27a;
   border-bottom: 0;
   border-radius: 4px 4px 0 0;
-  background: #e2e8f0;
-  color: #475569;
+  background: var(--orange-soft);
+  color: #6b4a2b;
+  padding: 9px 16px;
+  font: 700 0.78rem Arial, sans-serif;
+  cursor: pointer;
 }
 
+.results-panel .report-tabs .report-tab.active,
 .results-panel .report-tabs .report-tab:nth-child(n).active {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--orange);
+  border-color: var(--orange);
   color: #ffffff;
 }
 
-.results-panel .report-panel {
+.results-panel .report-panel,
+.results-panel .report-panel:nth-of-type(2),
+.results-panel .report-panel:nth-of-type(3) {
+  display: none;
   background: #ffffff;
   border: 1px solid var(--border);
   border-top: 0;
   border-left: 1px solid var(--border);
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 5px 5px;
+  padding: 20px;
 }
 
-.results-panel .report-title h3 {
-  color: #0f172a;
+.results-panel .report-panel.active {
+  display: block;
 }
 
-.results-panel .report-subheading {
-  color: #0f172a;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 6px;
+/* ---------- Report banner ---------- */
+
+.results-panel .results-banner {
+  margin: -20px -20px 16px;
+  padding: 14px 20px;
+  background: var(--orange);
+  color: #ffffff;
 }
 
-.results-panel .report-table {
-  font-family: Arial, Helvetica, sans-serif;
+.results-panel .results-banner span {
+  display: block;
+  font: 700 0.7rem/1.3 Arial, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
 }
 
-.results-panel .report-table th,
-.results-panel .report-table td {
+.results-panel .results-banner h3 {
+  margin: 4px 0 0;
+  color: #ffffff;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.results-panel .pass-summary {
+  margin: 0 0 12px;
+  color: #54606b;
+  font: 0.82rem Arial, sans-serif;
+}
+
+.results-panel .results-note {
+  margin: 14px 0 0;
+  color: #66727d;
+  font: 0.76rem/1.55 Arial, sans-serif;
+}
+
+.results-panel .results-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.results-panel .results-actions button.secondary {
+  background: #f5f5f5;
+  border: 1px solid #c7c7c7;
+  border-radius: 4px;
+  color: #333333;
+  padding: 9px 24px;
+  font: 0.8rem Arial, sans-serif;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+
+.results-panel .results-actions button.secondary:hover {
+  background: #ececec;
+}
+
+/* ---------- PASS-style activity table ---------- */
+
+.results-panel .pass-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  background: #ffffff;
+  font: 0.85rem Arial, sans-serif;
+}
+
+.results-panel .pass-table th {
+  background: #d3d3d3;
+  color: #111111;
+  border: 1px solid #9e9e9e;
+  padding: 9px 10px;
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.results-panel .pass-table td {
+  border: 1px solid #bdbdbd;
+  padding: 8px 10px;
+  color: #222222;
+}
+
+.results-panel .pass-table tbody tr:nth-child(even) {
+  background: #f7f7f7;
+}
+
+.results-panel .pass-table.compact {
+  margin-top: 8px;
+}
+
+.results-panel .pass-table.compact th {
+  background: var(--orange-soft);
+  border-color: #f0b27a;
+}
+
+.results-panel .pass-table.compact td {
+  border-color: #f0b27a;
+}
+
+/* ---------- ADME layout ---------- */
+
+.results-panel .adme-layout {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.results-panel .adme-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.results-panel .molecule-card,
+.results-panel .radar-card {
+  background: #ffffff;
   border: 1px solid var(--border);
-  color: var(--text);
+  border-radius: 4px;
+  padding: 14px;
 }
 
-.results-panel .report-table th {
-  background: #eef2f7;
-  color: #334155;
+.results-panel .panel-kicker {
+  margin: 0 0 8px;
+  color: var(--orange-dark);
+  font: 700 0.7rem/1.35 Arial, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
-.results-panel .report-table tbody tr:nth-child(even) {
-  background: #f8fafc;
+.results-panel .molecule-name {
+  margin: 0 0 10px;
+  color: #1f2933;
+  font: 700 1rem Arial, sans-serif;
+  word-break: break-word;
 }
 
-.results-panel .report-metric,
+.results-panel .molecule-image {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 150px;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid #dddddd;
+}
+
+.results-panel .molecule-image.empty {
+  color: var(--muted);
+  font: 0.78rem Arial, sans-serif;
+  background: #fafafa;
+}
+
+.results-panel .molecule-fallback {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 138px;
+  color: var(--muted);
+  font: 0.78rem Arial, sans-serif;
+}
+
+.results-panel .molecule-image.empty .molecule-fallback {
+  display: flex;
+}
+
+.results-panel .structure-image {
+  max-width: 100%;
+  max-height: 230px;
+  object-fit: contain;
+  border: 0;
+}
+
+.results-panel .molecule-meta {
+  margin: 8px 0 0;
+  color: #55616b;
+  font: 0.78rem Arial, sans-serif;
+}
+
+.results-panel .molecule-smiles {
+  margin: 6px 0 0;
+  color: #66727d;
+  font: 0.72rem/1.45 Arial, sans-serif;
+  word-break: break-all;
+}
+
+.results-panel .molecule-smiles span {
+  color: var(--orange-dark);
+  font-weight: 700;
+}
+
+/* ---------- Bioavailability radar ---------- */
+
+.results-panel .radar-svg {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 6px auto 0;
+}
+
+.results-panel .radar-grid {
+  fill: none;
+  stroke: #cfd8dc;
+  stroke-width: 1;
+}
+
+.results-panel .radar-spoke {
+  stroke: #e0e0e0;
+  stroke-width: 1;
+}
+
+.results-panel .radar-area {
+  fill: rgba(211, 47, 47, 0.18);
+  stroke: #d32f2f;
+  stroke-width: 2;
+}
+
+.results-panel .radar-dot {
+  fill: #d32f2f;
+}
+
+.results-panel .radar-label {
+  fill: #444444;
+  font: 700 10px Arial, sans-serif;
+}
+
+.results-panel .radar-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin-top: 6px;
+  color: #55616b;
+  font: 0.66rem Arial, sans-serif;
+}
+
+.results-panel .radar-values b {
+  color: #222222;
+}
+
+/* ---------- ADME sub-tabs and panels ---------- */
+
+.results-panel .adme-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 6px 6px 0;
+  background: var(--orange-pale);
+  border-bottom: 2px solid var(--orange);
+  border-radius: 4px 4px 0 0;
+}
+
+.results-panel .adme-subtab {
+  padding: 7px 10px;
+  border: 1px solid #f0b27a;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--orange-soft);
+  color: #6b4a2b;
+  font: 700 0.72rem Arial, sans-serif;
+  cursor: pointer;
+}
+
+.results-panel .adme-subtab.active {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #ffffff;
+}
+
+.results-panel .adme-subpanel {
+  display: none;
+  padding: 14px;
+  border: 1px solid #e0e0e0;
+  border-top: 0;
+  background: #ffffff;
+}
+
+.results-panel .adme-subpanel.active {
+  display: block;
+}
+
+.results-panel .adme-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 0.8rem Arial, sans-serif;
+}
+
+.results-panel .adme-table th,
+.results-panel .adme-table td {
+  padding: 8px 10px;
+  border: 1px solid #d9d9d9;
+  text-align: left;
+  vertical-align: top;
+}
+
+.results-panel .adme-table tbody tr:nth-child(even) td {
+  background: #f7f8fa;
+}
+
+.results-panel .adme-table th {
+  width: 60%;
+  background: #f5f5f5;
+  color: #333333;
+  font-weight: 600;
+}
+
+.results-panel .adme-table td {
+  background: #ffffff;
+  color: #222222;
+}
+
+.results-panel .table-note-inline {
+  color: #66727d;
+  font-size: 0.74rem;
+}
+
+.results-panel .status-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font: 700 0.66rem Arial, sans-serif;
+}
+
+.results-panel .status-chip.pass {
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+}
+
+.results-panel .status-chip.fail {
+  color: #991b1b;
+  background: #fee2e2;
+  border: 1px solid #fecaca;
+}
+
+.results-panel .status-chip.neutral {
+  color: #55616b;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+/* ---------- Toxicity three-column report ---------- */
+
+.results-panel .tox-layout {
+  display: grid;
+  grid-template-columns: 30% 35% 35%;
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.results-panel .tox-structure {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+.results-panel .tox-center {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.results-panel .result-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #e0e0e0;
+  border-left: 4px solid #9e9e9e;
+  border-radius: 4px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+  color: #333333;
+  font: 0.85rem Arial, sans-serif;
+}
+
+.results-panel .result-card span {
+  color: #66727d;
+}
+
+.results-panel .result-card strong {
+  color: #1f2933;
+  font-size: 1.15rem;
+}
+
+.results-panel .result-card strong small {
+  color: #66727d;
+  font-size: 0.7rem;
+}
+
+.results-panel .result-card.class-card {
+  justify-content: center;
+  padding: 14px;
+  background: var(--yellow);
+  border: 2px solid #fbc02d;
+  border-left: 6px solid #f9a825;
+  color: #1a1a1a;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.01em;
+}
+
+.results-panel .result-card.metric-card {
+  background: var(--green);
+  border-left-color: var(--green-dark);
+  color: #ffffff;
+}
+
+.results-panel .result-card.metric-card span {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.results-panel .result-card.metric-card strong {
+  color: #ffffff;
+}
+
+/* Severity scale 1-6 (red = high concern, green = low concern) */
+.results-panel .severity-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+}
+
+.results-panel .severity-cell {
+  padding: 8px 0;
+  text-align: center;
+  color: #222222;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  font: 700 0.82rem Arial, sans-serif;
+}
+
+.results-panel .severity-1 { background: #ef5350; color: #ffffff; }
+.results-panel .severity-2 { background: #ff7043; color: #ffffff; }
+.results-panel .severity-3 { background: #ffb74d; }
+.results-panel .severity-4 { background: #ffee58; }
+.results-panel .severity-5 { background: #9ccc65; }
+.results-panel .severity-6 { background: #66bb6a; color: #ffffff; }
+
+.results-panel .severity-cell.active {
+  outline: 3px solid #333333;
+  outline-offset: 1px;
+}
+
+.results-panel .severity-caption {
+  margin: 6px 0 0;
+  color: #66727d;
+  font: 0.7rem Arial, sans-serif;
+}
+
+/* Confidence scale */
+.results-panel .scale-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+}
+
+.results-panel .scale-cell {
+  height: 12px;
+  background: #e8f5e9;
+  border: 1px solid #c8e6c9;
+}
+
+.results-panel .scale-cell.filled {
+  background: #4caf50;
+  border-color: #43a047;
+}
+
+.results-panel .scale-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  color: #77828c;
+  font: 0.62rem Arial, sans-serif;
+}
+
+/* Orange toxicity properties table */
+.results-panel .tox-table-wrap {
+  overflow-x: auto;
+}
+
+.results-panel .tox-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fffdf8;
+  font: 0.8rem Arial, sans-serif;
+}
+
+.results-panel .tox-table th,
+.results-panel .tox-table td {
+  padding: 7px 8px;
+  border: 1px solid #ffb74d;
+  text-align: left;
+  vertical-align: top;
+}
+
+.results-panel .tox-table thead th {
+  background: var(--orange-soft);
+  color: #7a4a00;
+  font-size: 0.78rem;
+}
+
+.results-panel .tox-table tbody th {
+  width: 62%;
+  background: var(--orange-pale);
+  color: #4e342e;
+  font-weight: 600;
+}
+
+.results-panel .tox-table tbody td {
+  background: #ffffff;
+  color: #222222;
+}
+
+.results-panel .tox-alerts {
+  margin-top: 16px;
+  padding: 12px;
+  background: #fffdf8;
+  border: 1px solid #f0dcc4;
+  border-radius: 4px;
+}
+
+/* ---------- Chips, rules, sources ---------- */
+
+.results-panel .alert-chip {
+  color: #8a4b00;
+  background: var(--orange-pale);
+  border: 1px solid #ffcc80;
+  padding: 5px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+}
+
 .results-panel .rule-check,
+.results-panel .report-metric,
 .results-panel .descriptor,
 .results-panel .profile-block {
   background: #f8fafc;
   border: 1px solid var(--border);
-}
-
-.results-panel .report-metric span,
-.results-panel .descriptor span,
-.results-panel .rule-check > div span,
-.results-panel .rule-check p {
-  color: var(--muted);
 }
 
 .results-panel .rule-within > b {
@@ -160,17 +688,11 @@
   color: #b45309;
 }
 
-.results-panel .alert-chip {
-  color: #92400e;
-  background: #fef3c7;
-  border: 1px solid #fde68a;
-}
-
 .results-panel .adme-tag {
   display: inline-block;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 4px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 
@@ -219,7 +741,7 @@
 }
 
 .results-panel .sources-list summary::after {
-  color: var(--accent);
+  color: var(--orange);
 }
 
 .results-panel .source-item {
@@ -230,7 +752,7 @@
 
 .results-panel .source-item strong,
 .results-panel .smiles-line span {
-  color: var(--accent);
+  color: var(--orange-dark);
 }
 
 .results-panel .source-meta,
@@ -239,13 +761,8 @@
   color: var(--muted);
 }
 
-.results-panel .structure-image {
-  background: #ffffff;
-  border: 1px solid var(--border);
-}
-
 .results-panel button {
-  background: var(--accent);
+  background: var(--orange);
   color: #ffffff;
 }
 
@@ -266,17 +783,82 @@
   color: var(--text);
 }
 
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1000px) {
+  .results-panel .tox-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .results-panel .tox-properties {
+    grid-column: 1 / -1;
+  }
+
+  .results-panel .adme-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .results-panel .adme-left {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 @media (max-width: 800px) {
   .results-panel {
     padding: 16px;
   }
 
-  .results-panel .report-tabs {
-    overflow-x: auto;
+  .results-panel .results-banner {
+    margin: -16px -16px 14px;
+    padding: 12px 16px;
   }
 
-  .results-panel .report-table {
+  .results-panel .tox-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .results-panel .tox-properties {
+    grid-column: auto;
+  }
+
+  .results-panel .adme-left {
+    grid-template-columns: 1fr;
+  }
+
+  .results-panel .report-tabs,
+  .results-panel .adme-subtabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+
+  .results-panel .report-tab,
+  .results-panel .adme-subtab {
+    flex: 0 0 auto;
+  }
+
+  .results-panel .pass-table,
+  .results-panel .tox-table {
     display: block;
     overflow-x: auto;
+  }
+}
+
+@media print {
+  .results-panel .report-tabs,
+  .results-panel .adme-subtabs,
+  .results-panel .results-actions,
+  .results-panel .sources-list {
+    display: none !important;
+  }
+
+  .results-panel .report-panel,
+  .results-panel .adme-subpanel {
+    display: block !important;
+  }
+
+  .results-panel .report-panel {
+    page-break-inside: avoid;
+    border: 0;
   }
 }
