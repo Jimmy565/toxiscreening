@@ -62,8 +62,9 @@ test('ToxiScreen keeps normal compound names as compounds when auto-detecting', 
   assert.match(response.body, /"query":"aspirin"/);
   assert.match(response.body, /"type":"compound"/);
   const data = JSON.parse(response.body);
-  assert.equal(data.activity.model, 'ToxiScreen Activity model v1');
-  assert.ok(Array.isArray(data.activity.profiles) && data.activity.profiles.length > 0);
+  assert.equal(data.activity.model, 'ToxiScreen Activity model v2');
+  assert.ok(Array.isArray(data.activity.profiles) && data.activity.profiles.length === 20);
+  assert.equal(data.activity.classCount, 20);
 });
 
 test('ToxiScreen accepts protein sequence inputs', async () => {
@@ -227,12 +228,17 @@ test('ToxiScreen ADME endpoint predicts from submitted descriptors', async () =>
 
   assert.equal(response.status, 200);
   const data = JSON.parse(response.body);
-  assert.equal(data.model, 'ToxiScreen ADME model v3');
-  assert.equal(data.version, '3.0');
+  assert.equal(data.model, 'ToxiScreen ADME model v4');
+  assert.equal(data.version, '4.0');
   assert.equal(data.adme.coverage, 6);
   assert.equal(data.adme.giAbsorption, 'High');
   assert.equal(data.adme.waterSolubility.esol.model, 'ESOL (Delaney 2004)');
   assert.equal(data.adme.pharmacokinetics.cypIsoforms.length, 5);
+  assert.equal(data.adme.pharmacokinetics.cypSubstrates.length, 5);
+  assert.ok(Number.isFinite(data.adme.pharmacokinetics.caco2.papp));
+  assert.ok(Number.isFinite(data.adme.pharmacokinetics.proteinBinding.percentBound));
+  assert.ok(Number.isFinite(data.adme.pharmacokinetics.renalClearance.mLPerMin));
+  assert.ok(Number.isFinite(data.adme.pharmacokinetics.halfLife.hours));
   assert.equal(data.adme.drugLikeness.lipinski.passes, true);
   assert.ok(Number.isFinite(data.adme.medicinalChemistry.syntheticAccessibility.score));
   assert.ok(typeof data.adme.score === 'number');
@@ -275,9 +281,10 @@ test('ToxiScreen activity endpoint predicts chemotype classes', async () => {
 
   assert.equal(response.status, 200);
   const data = JSON.parse(response.body);
-  assert.equal(data.model, 'ToxiScreen Activity model v1');
+  assert.equal(data.model, 'ToxiScreen Activity model v2');
   assert.equal(data.activity.profiles[0].id, 'dna-interaction');
   assert.equal(data.activity.classification, 'High');
+  assert.equal(data.activity.classCount, 20);
 });
 
 test('ToxiScreen activity endpoint rejects requests without descriptors or query', async () => {

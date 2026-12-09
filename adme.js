@@ -1,5 +1,5 @@
 /**
- * ToxiScreen ADME model v3
+ * ToxiScreen ADME model v4
  *
  * A dependency-free, deterministic ADME/physicochemical model. It turns
  * structure-derived descriptors (PubChem XLogP, TPSA, H-bond counts, ...) into
@@ -8,7 +8,9 @@
  *  - Physicochemical properties
  *  - Lipophilicity (XLogP3 from PubChem plus a transparent fragment estimate)
  *  - Water solubility (ESOL and an ESOL variant)
- *  - Pharmacokinetics (GI absorption, BBB, P-gp, CYP1A2/2C19/2C9/2D6/3A4, log Kp)
+ *  - Pharmacokinetics (GI absorption, BBB, P-gp substrate/inhibitor,
+ *    CYP1A2/2C19/2C9/2D6/3A4 inhibition and substrate calls, Caco-2
+ *    permeability, plasma-protein binding, renal clearance, half-life, log Kp)
  *  - Drug-likeness (Lipinski, Ghose, Veber, Egan, Muegge, bioavailability score)
  *  - Medicinal chemistry (PAINS/Brenk alerts, lead-likeness, synthetic accessibility)
  *
@@ -20,8 +22,8 @@
  * report labels it as such.
  */
 
-const MODEL_NAME = 'ToxiScreen ADME model v3';
-const MODEL_VERSION = '3.0';
+const MODEL_NAME = 'ToxiScreen ADME model v4';
+const MODEL_VERSION = '4.0';
 
 const numberOrNull = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -223,6 +225,14 @@ function analyzeStructure(smiles) {
     }
   }
 
+  // Acidic groups include carboxylic acids, sulfonamides/sulfonates and the
+  // acidic 4-hydroxycoumarin (warfarin) enol. Basic nitrogens exclude amide
+  // nitrogens so an anilide is not mistaken for an amine.
+  const acidicGroups = /C\(=O\)O|C\(=O\)\[O-\]|S\(=O\)\(=O\)N|S\(=O\)\(=O\)\[O-\]|c1c\(O\)c2ccccc2oc1=O|O=c1oc2ccccc2c\(O\)c1/.test(smiles);
+  const amineNitrogen = /\[NH2\]|\[NH\]|\[N\]|N1CC|N\(C\)C(?!\(=O\))|N[Cc]/.test(smiles);
+  const amideNitrogen = /C\(=O\)N|NC\(=O\)/.test(smiles);
+  const basicNitrogen = amineNitrogen && !amideNitrogen;
+
   return {
     ...base,
     totalCarbons,
@@ -234,8 +244,8 @@ function analyzeStructure(smiles) {
     stereocenters: (smiles.match(/@/g) || []).length,
     halogens,
     heteroAtoms: base.heavyAtoms === null ? null : Math.max(0, base.heavyAtoms - totalCarbons),
-    acidicGroups: /C\(=O\)O|C\(=O\)\[O-\]|S\(=O\)\(=O\)N|S\(=O\)\(=O\)\[O-\]/.test(smiles),
-    basicNitrogen: /\[NH2\]|\[NH\]|\[N\]|N1CC|N\(C\)C(?!\(=O\))/.test(smiles),
+    acidicGroups,
+    basicNitrogen,
   };
 }
 
@@ -385,6 +395,216 @@ function cypIsoforms(descriptors, structure) {
       model: 'Descriptor heuristic',
     };
   });
+}
+
+/**
+ * Per-isoform CYP substrate heuristics. These complement the inhibition
+ * calls above: an inhibitor blocks the enzyme, while a substrate is
+ * metabolized by it. Both are transparent prioritization signals, not
+ * trained isoform-specific classifiers.
+ */
+function cypSubstrates(descriptors, structure) {
+  if (descriptors.xlogp === null || descriptors.tpsa === null) return [];
+
+  const molecularWeight = descriptors.molecularWeight ?? 0;
+  const xlogp = descriptors.xlogp ?? 0;
+  const tpsa = descriptors.tpsa ?? 0;
+  const hBondAcceptors = descriptors.hBondAcceptors ?? 0;
+  const smiles = descriptors.smiles || '';
+  const aromaticRings = Math.max(0, Math.round((structure.aromaticAtoms ?? 0) / 6));
+  const acidic = structure.acidicGroups ? 1 : 0;
+  const basicNitrogen = structure.basicNitrogen ? 1 : 0;
+  const methylxanthine = /N1C=NC2=C1C\(=O\)N|n1cnc2c1c\(=O\)n\(C\)c\(=O\)n2/.test(smiles) ? 1 : 0;
+  const aniline = /Nc1ccccc1|Nc1ccc|Nc1cc\(/.test(smiles) ? 1 : 0;
+  const benzimidazole = /c[0-9]nc[0-9]ccccc[0-9]\[nH\][0-9]|c1ccc2\[nH\]cnc2c1|c1nc2ccccc2\[nH\]1/.test(smiles) ? 1 : 0;
+  const coumarin = /c1c\(O\)c2ccccc2oc1=O|O=c1oc2ccccc2c\(O\)c1|oc\(=O\)/.test(smiles) ? 1 : 0;
+  const sulfonylurea = /S\(=O\)\(=O\)NC\(=O\)N|NS\(=O\)\(=O\)NC\(=O\)/.test(smiles) ? 1 : 0;
+  const amide = /C\(=O\)N|NC\(=O\)/.test(smiles) ? 1 : 0;
+
+  const definitions = [
+    {
+      id: 'cyp1a2',
+      label: 'CYP1A2',
+      z: -1.15 + 0.45 * aromaticRings + 0.25 * xlogp - 0.008 * tpsa + 1.4 * methylxanthine + 0.3 * aniline,
+    },
+    {
+      id: 'cyp2c19',
+      label: 'CYP2C19',
+      z: -1.25 + 0.35 * xlogp + 0.18 * hBondAcceptors + 0.5 * acidic + 0.6 * benzimidazole + 0.2 * aromaticRings - 0.01 * tpsa,
+    },
+    {
+      id: 'cyp2c9',
+      label: 'CYP2C9',
+      z: -1.15 + 0.55 * acidic + 0.28 * xlogp + 0.12 * hBondAcceptors + 0.5 * coumarin + 0.3 * sulfonylurea - 0.008 * tpsa,
+    },
+    {
+      id: 'cyp2d6',
+      label: 'CYP2D6',
+      z: -1.05 + 0.6 * basicNitrogen + 0.32 * xlogp + 0.25 * aromaticRings - 0.009 * tpsa,
+    },
+    {
+      id: 'cyp3a4',
+      label: 'CYP3A4',
+      z: -0.95 + 0.0038 * (molecularWeight - 300) + 0.38 * xlogp + 0.12 * aromaticRings - 0.006 * tpsa + 0.18 * hBondAcceptors + 0.2 * amide,
+    },
+  ];
+
+  return definitions.map(({ id, label, z }) => {
+    const probability = round(sigmoid(z), 3);
+    return {
+      id,
+      label,
+      probability,
+      substrate: probability >= 0.65,
+      labelText: probability >= 0.65 ? 'Likely substrate' : 'Unlikely substrate',
+      model: 'Descriptor heuristic',
+    };
+  });
+}
+
+/**
+ * P-gp inhibition heuristic. Inhibitors tend to be larger, more lipophilic
+ * and less polar than substrates; the coefficients encode that direction.
+ */
+function pgpInhibitor(descriptors, structure) {
+  if (descriptors.molecularWeight === null || descriptors.xlogp === null || descriptors.tpsa === null) {
+    return null;
+  }
+
+  const aromaticRings = Math.max(0, Math.round((structure.aromaticAtoms ?? 0) / 6));
+  const basicNitrogen = structure.basicNitrogen ? 1 : 0;
+  const z = -2.0
+    + 0.005 * (descriptors.molecularWeight - 350)
+    + 0.35 * descriptors.xlogp
+    + 0.25 * aromaticRings
+    + 0.3 * basicNitrogen
+    - 0.015 * descriptors.tpsa
+    + 0.1 * (descriptors.hBondAcceptors ?? 0);
+  const probability = sigmoid(z);
+
+  return {
+    label: probability >= 0.5 ? 'Likely inhibitor' : 'Unlikely inhibitor',
+    probability: round(probability, 3),
+    model: 'Descriptor logistic heuristic',
+  };
+}
+
+/**
+ * Plasma-protein binding estimate. Lipophilic and acidic drugs bind albumin
+ * strongly; basic drugs bind alpha-1-acid glycoprotein; very polar molecules
+ * stay mostly free. This is a ToxiScreen estimate, not a measured fraction
+ * bound.
+ */
+function plasmaProteinBinding(descriptors, structure) {
+  if (descriptors.xlogp === null || descriptors.tpsa === null) return null;
+
+  const aromaticRings = Math.max(0, Math.round((structure.aromaticAtoms ?? 0) / 6));
+  const acidic = structure.acidicGroups ? 1 : 0;
+  const basicNitrogen = structure.basicNitrogen ? 1 : 0;
+  const fractionBound = clamp(
+    0.15
+      + 0.11 * descriptors.xlogp
+      + 0.45 * acidic
+      + 0.32 * basicNitrogen
+      + 0.02 * aromaticRings
+      - 0.0015 * descriptors.tpsa,
+    0.02,
+    0.995,
+  );
+  const fractionFree = 1 - fractionBound;
+
+  return {
+    fractionBound: round(fractionBound, 3),
+    percentBound: round(fractionBound * 100, 1),
+    fractionFree: round(fractionFree, 3),
+    percentFree: round(fractionFree * 100, 1),
+    label: fractionBound >= 0.9 ? 'High' : fractionBound >= 0.5 ? 'Moderate' : 'Low',
+    model: 'ToxiScreen descriptor estimate',
+  };
+}
+
+/**
+ * Caco-2-style passive-permeability estimate. The output is an apparent
+ * permeability (Papp) in 10^-6 cm/s, the conventional Caco-2 unit, and is
+ * suitable for ranking compounds rather than for replacing an assay.
+ */
+function caco2Permeability(descriptors) {
+  if (descriptors.molecularWeight === null || descriptors.xlogp === null || descriptors.tpsa === null) {
+    return null;
+  }
+
+  const rotatableBonds = descriptors.rotatableBonds ?? 0;
+  const logPapp = clamp(
+    1.1 + 0.15 * descriptors.xlogp - 0.001 * descriptors.molecularWeight - 0.004 * descriptors.tpsa + 0.04 * rotatableBonds,
+    -2,
+    2.5,
+  );
+  const papp = Math.pow(10, logPapp);
+
+  return {
+    logPapp: round(logPapp, 2),
+    papp: round(papp, 2),
+    pappUnit: '10^-6 cm/s',
+    label: papp >= 5 ? 'High' : papp >= 1 ? 'Moderate' : 'Low',
+    model: 'ToxiScreen descriptor estimate',
+  };
+}
+
+/**
+ * Renal-clearance estimate built from the free fraction, glomerular
+ * filtration and a lipophilicity-dependent tubular-reabsorption term. It is
+ * deliberately labelled low confidence: renal handling depends on
+ * transporters and physiology that a structure-only model cannot capture.
+ */
+function renalClearance(descriptors, structure, binding) {
+  if (descriptors.xlogp === null || !binding) return null;
+
+  const acidic = structure.acidicGroups ? 1 : 0;
+  const basicNitrogen = structure.basicNitrogen ? 1 : 0;
+  const filtration = binding.fractionFree * 120;
+  const reabsorption = 1 / (1 + Math.exp(1.4 * (descriptors.xlogp - 0.3)));
+  const secretion = 1 + 0.4 * acidic + 0.2 * basicNitrogen;
+  const mLPerMin = clamp(filtration * reabsorption * secretion, 0.1, 180);
+
+  return {
+    mLPerMin: round(mLPerMin, 1),
+    lPerHour: round((mLPerMin * 60) / 1000, 2),
+    label: mLPerMin < 10 ? 'Low' : mLPerMin < 60 ? 'Moderate' : 'High',
+    model: 'ToxiScreen heuristic (low confidence)',
+  };
+}
+
+/**
+ * Half-life estimate from an approximate volume of distribution and combined
+ * hepatic/renal clearance. This is the least certain pharmacokinetic output
+ * in the report and is explicitly marked low confidence.
+ */
+function halfLife(descriptors, structure, binding, renal) {
+  if (descriptors.xlogp === null || !binding || !renal) return null;
+
+  const basicNitrogen = structure.basicNitrogen ? 1 : 0;
+  const volumeOfDistribution = clamp(
+    0.35 + 1.7 * (1 - binding.fractionFree) + 0.8 * Math.max(0, descriptors.xlogp),
+    0.2,
+    30,
+  );
+  const hepaticClearance = clamp(
+    0.1 + 0.25 * binding.fractionFree * (1 + 0.2 * Math.max(0, descriptors.xlogp)) * (1 + 0.3 * basicNitrogen),
+    0.02,
+    4,
+  );
+  const renalClearanceLPerHourPerKg = ((renal.mLPerMin * 60) / 1000) / 70;
+  const totalClearance = hepaticClearance + renalClearanceLPerHourPerKg;
+  const hours = clamp((0.693 * volumeOfDistribution) / totalClearance, 0.3, 240);
+
+  return {
+    hours: round(hours, 1),
+    label: hours < 4 ? 'Short' : hours < 12 ? 'Moderate' : hours < 24 ? 'Long' : 'Very long',
+    volumeOfDistribution: round(volumeOfDistribution, 2),
+    hepaticClearance: round(hepaticClearance, 3),
+    confidence: 'Low',
+    model: 'ToxiScreen heuristic (low confidence)',
+  };
 }
 
 function skinPermeation({ molecularWeight, xlogp }) {
@@ -668,8 +888,14 @@ function predictAdme(properties = {}) {
   const giAbsorption = eganAbsorption(descriptors);
   const bbbPermeant = bbbPermeability(descriptors);
   const pgp = pgpSubstrate(descriptors);
+  const pgpInhibitorResult = pgpInhibitor(descriptors, structure);
   const logKp = skinPermeation(descriptors);
   const isoforms = cypIsoforms(descriptors, structure);
+  const cypSubstrateResults = cypSubstrates(descriptors, structure);
+  const proteinBinding = plasmaProteinBinding(descriptors, structure);
+  const caco2 = caco2Permeability(descriptors);
+  const renal = renalClearance(descriptors, structure, proteinBinding);
+  const halfLifeResult = halfLife(descriptors, structure, proteinBinding, renal);
   const drugLikenessResult = drugLikeness(descriptors, structure, molarRefractivity);
   const medicinalChemistryResult = medicinalChemistry(descriptors, structure);
 
@@ -683,8 +909,9 @@ function predictAdme(properties = {}) {
   ].filter((value) => value !== null).length;
 
   // ADME risk score: higher = more liabilities to review, matching the
-  // app-wide "higher score needs more attention" convention. Keep the v2
-  // inputs so the headline score stays comparable across versions.
+  // app-wide "higher score needs more attention" convention. The core v2
+  // inputs are retained so the headline score stays broadly comparable; v4
+  // adds a few small weights for the newly modelled processes.
   let risk = 18;
   if (solubility) {
     if (solubility.logS < -6) risk += 30;
@@ -707,6 +934,9 @@ function predictAdme(properties = {}) {
   const cypProbability = maxIsoform ? maxIsoform.probability : null;
   if (cypRisk === 'High') risk += 16;
   else if (cypRisk === 'Moderate') risk += 8;
+  if (pgpInhibitorResult?.probability >= 0.5) risk += 4;
+  if (caco2?.label === 'Low') risk += 8;
+  if (halfLifeResult?.hours > 24) risk += 4;
   for (const rule of [drugLikenessResult.lipinski, drugLikenessResult.veber, drugLikenessResult.egan]) {
     if (rule.available) risk += rule.failures * 7;
   }
@@ -781,7 +1011,14 @@ function predictAdme(properties = {}) {
       bbbPermeant,
       pgpSubstrate: pgp?.label ?? null,
       pgpProbability: pgp?.probability ?? null,
+      pgpInhibitor: pgpInhibitorResult?.label ?? null,
+      pgpInhibitorProbability: pgpInhibitorResult?.probability ?? null,
       cypIsoforms: isoforms,
+      cypSubstrates: cypSubstrateResults,
+      caco2,
+      proteinBinding,
+      renalClearance: renal,
+      halfLife: halfLifeResult,
       logKp,
     },
     // Backward-compatible headline fields.
@@ -790,9 +1027,16 @@ function predictAdme(properties = {}) {
     bbbPermeant,
     pgpSubstrate: pgp?.label ?? null,
     pgpProbability: pgp?.probability ?? null,
+    pgpInhibitor: pgpInhibitorResult?.label ?? null,
+    pgpInhibitorProbability: pgpInhibitorResult?.probability ?? null,
     cypRisk,
     cypProbability,
     cypIsoforms: isoforms,
+    cypSubstrates: cypSubstrateResults,
+    caco2,
+    proteinBinding,
+    renalClearance: renal,
+    halfLife: halfLifeResult,
     logKp,
     drugLikeness: drugLikenessResult,
     medicinalChemistry: medicinalChemistryResult,
@@ -801,7 +1045,9 @@ function predictAdme(properties = {}) {
     confidence,
     notes: [
       'This SwissADME-style report expands the ToxiScreen ADME model into physicochemical, lipophilicity, water-solubility, pharmacokinetic, drug-likeness and medicinal-chemistry sections.',
+      'v4 adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life to the pharmacokinetic section.',
       'Values are transparent rule- or descriptor-based estimates computed from PubChem descriptors and SMILES. They are not official SwissADME outputs or experimental measurements.',
+      'Renal clearance and half-life are explicitly low-confidence heuristics: structure-only models cannot capture transporter or physiological variation.',
       'iLOGP, WLOGP, MLOGP and SILICOS-IT engine values are not reproduced; the fragment logP and molar refractivity rows are ToxiScreen estimates.',
       `Descriptor coverage: ${coverage}/6. Missing descriptors are reported as N/A and never imputed.`,
     ],
@@ -818,8 +1064,14 @@ module.exports = {
   eganAbsorption,
   bbbPermeability,
   pgpSubstrate,
+  pgpInhibitor,
   cypInhibition,
   cypIsoforms,
+  cypSubstrates,
+  plasmaProteinBinding,
+  caco2Permeability,
+  renalClearance,
+  halfLife,
   skinPermeation,
   drugLikeness,
   leadlikeness,

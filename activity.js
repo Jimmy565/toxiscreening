@@ -1,20 +1,24 @@
 /**
- * ToxiScreen Activity model v1
+ * ToxiScreen Activity model v2
  *
  * A dependency-free, deterministic structure-based activity-priority model.
  * It complements the ADME and mutagenicity models by turning a PubChem
- * structure into a small PASS-style spectrum of predicted bioactivity
+ * structure into a broad PASS-style spectrum of predicted bioactivity
  * classes. Each class is scored from transparent, literature-motivated
  * chemotype features plus a few physicochemical modifiers, and the weighted
  * evidence is passed through a logistic function to give a Pa (probability
  * the class is active) and Pi (1 - Pa).
  *
- * Physicochemical modifiers only apply once a structural feature for that
- * class has matched, so a plain aromatic ring cannot masquerade as a
- * predicted activity. The model reports every matched feature so a reviewer
- * can audit the result. The overall activity score is the strongest
- * predicted class probability (higher = more predicted bioactivity, matching
- * the app-wide "higher score needs more attention" convention).
+ * v2 widens the spectrum from 10 to 20 classes, adding antifungal,
+ * antimalarial, antidiabetic, cardiovascular, antidepressant,
+ * opioid-analgesic, antihistamine, antipsychotic, anticoagulant and
+ * antiulcer chemotypes. Physicochemical modifiers only apply once a
+ * structural feature for that class has matched, so a plain aromatic ring
+ * cannot masquerade as a predicted activity. The model reports every matched
+ * feature so a reviewer can audit the result. The overall activity score is
+ * the strongest predicted class probability (higher = more predicted
+ * bioactivity, matching the app-wide "higher score needs more attention"
+ * convention).
  *
  * This is NOT a trained QSAR classifier, a PASS/POST replacement, or an
  * experimental assay. It is decision-support built from published chemotype
@@ -23,8 +27,8 @@
 
 const { analyzeSmiles } = require('./adme.js');
 
-const MODEL_NAME = 'ToxiScreen Activity model v1';
-const MODEL_VERSION = '1.0';
+const MODEL_NAME = 'ToxiScreen Activity model v2';
+const MODEL_VERSION = '2.0';
 
 const numberOrNull = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -68,6 +72,42 @@ const SULFATE_HEAD = /S\(=O\)\(=O\)\[O-\]|OS\(=O\)\(=O\)/;
 const PEG = /OCCO|COCCO/;
 const METHYLXANTHINE = /N1C=NC2=C1C\(=O\)N|Cn1cnc2c1c\(=O\)n\(C\)c\(=O\)n2/;
 const MICHAEL_ACCEPTOR = /C[0-9]?=CC\(=O\)|C=C\([^)]*\)C\(=O\)|C=CC=O/;
+
+/* v2 expansion patterns. Aromatic lowercase and Kekulé uppercase encodings
+   are both accepted because PubChem returns either style. */
+const AZOLE = /c1ncncc1|c1ncnn1|n1cnnc1|n1cncn1|c1ncc\[nH\]1|C1=CN=CN=C1|C1=NN=CN1|n1ccnc1|n1cncc1/;
+const BENZIMIDAZOLE = /c[0-9]nc[0-9]ccccc[0-9]\[nH\][0-9]|c[0-9]ccc[0-9]\[nH\]c[0-9]c[0-9]|c[0-9]ccc[0-9]nc[0-9]c[0-9]|c1ccc2\[nH\]cnc2c1|c1ccc2nc\[nH\]c2c1|c1ccc2ncnc2c1|C1=CC=C2NC=NC2=C1|C1=CC=C2N=CN=C2C1/;
+const SULFOXIDE = /S\(=O\)|\[S\]\(=O\)/;
+const AMINOQUINOLINE = /Nc1ccnc2ccccc12|Nc1ccc2ncccc2c1|NC1=CC=NC2=CC=CC=C12|NC1=CC=C2N=CC=CC2=C1/;
+const QUINOLINE = /c1ccc2ncccc2c1|c1ccc2ncncc2c1|c1ccc2nc3ccccc3cc2c1|C1=CC=C2N=CC=CC2=C1/;
+const ENDOPEROXIDE = /O1OC|C1OOC|OO1/;
+const BIGUANIDE = /C\(=N\)N.{0,4}C\(=N\)N|N=C\(N\)N.{0,4}C\(=N\)N|NC\(=N\)NC\(=N\)N/;
+const SULFONYLUREA = /S\(=O\)\(=O\)NC\(=O\)N|NS\(=O\)\(=O\)NC\(=O\)|S\(=O\)\(=O\)NC\(=O\)/;
+const THIAZOLIDINEDIONE = /C1\(=O\)NC\(=O\)CS1|S1CC\(=O\)NC1=O|C1C\(=O\)NC\(=O\)S1/;
+const GLIPTIN = /F\[C@H\]1CCN|F\[C@@H\]1CCN|C#N.*F/;
+const BETA_BLOCKER = /CC\(O\)COc1|NCC\(O\)COc1|CC\(O\)CNCc1ccccc1|OCC\(O\)CN/;
+const ACE_INHIBITOR = /N1CCC.{0,8}1C\(=O\)O|N1CCCC1C\(=O\)O|C1CCCN1C\(=O\)/;
+const STATIN = /CC\(O\)CC\(O\)CC\(=O\)O|C\[C@H\]\(O\)C\[C@H\]\(O\)CC\(=O\)O|C\[C@@H\]\(O\)C\[C@@H\]\(O\)CC\(=O\)O/;
+const DIHYDROPYRIDINE = /C1=C\(C\)NC\(C\)=C|C1=C\(C\)N=C\(C\)C=C1|C1=C\(C\)NC\(C\)=C1/;
+const TETRAZOLE = /c1nnn\[nH\]1|c1nnnn1|C1=NN=NN1/;
+const SSRI = /OCC\(N\)C|Oc[0-9]ccc\(cc[0-9]\)C\(F\)\(F\)F|OCCNC|C\(F\)\(F\)F.*OCC/;
+const TRICYCLIC = /C1c2ccccc2CCc2ccccc21|C1=Cc2ccccc2CCc2ccccc21|C1c2ccccc2C=CCc2ccccc21|c1ccc2c\(c1\)CCc1ccccc1N2/;
+const PROPARGLYAMINE = /C#CCN|NCC#C/;
+const OPIATE_SCAFFOLD = /C\[C@?\]23c4c5ccc\(O\)|c4c5ccc\(O\)c4O|O\[C@H\]2\[C@@H\]|C23C4=C5C=CC\(O\)=C4O/;
+const PHENYL_PIPERIDINE = /N1CCC\(CC1\)C\(=O\)|N1CCC\(CC1\)c1ccccc1|C1CCN\(CC1\)C\(=O\)|N1CCC\(CC1\)C/;
+const DIARYL_KETONE = /C\(=O\).{0,24}c1ccccc1.*c1ccccc1/;
+const DIARYL_METHINE = /C\(c[0-9][a-z()=]{0,24}\)c[0-9]/;
+const BENZHYDRYL = /C\(c1ccccc1\)\(c1ccccc1\)|C\(c1ccccc1\)c1ccccc1/;
+const ETHYLENEDIAMINE = /NCCN|N\(C\)CCN/;
+const ETHANOLAMINE = /OCCN|NCCO/;
+const PIPERAZINE = /N1CCN|C1CNCCN1|C1CN\(CCN1\)/;
+const PHENOTHIAZINE = /c1ccc2c\(c1\)Nc1ccccc1S2|c1ccc2c\(c1\)Sc1ccccc1N2|N1c2ccccc2Sc2ccccc21|N1c2ccccc2Sc2ccc\([^)]*\)cc21|C1=CC=C2NC3=CC=CC=C3SC2=C1/;
+const BUTYROPHENONE = /C\(=O\)CCC1CCN|C\(=O\)CCCN1|C\(=O\)CCC1CCN/;
+const COUMARIN = /c1ccc2c\(c1\)oc\(=O\)cc2|O=C1C=Cc2ccccc2O1|c1ccc2c\(c1\)oc\(=O\)c2|c1c\(O\)c2ccccc2oc1=O|O=c1oc2ccccc2c\(O\)c1/;
+const OXAZOLIDINONE = /C1\(=O\)NCC\(C1\)|N1C\(=O\)COC1|C1\(=O\)NCC1/;
+const GUANIDINE = /C\(=N\)N|N=C\(N\)N|NC\(=N\)NC/;
+const IMIDAZOLE = /c[0-9]c\(.{1,30}\)nc\[nH\][0-9]|c1ncc\[nH\]1|c1ncncc1|n1ccnc1|C1=CN=CN1/;
+const CYCLOHEXANOL_AMINE = /C1CCCCC1O|OC1CCCCC1|C1\(O\)CCCCC1/;
 
 const structure = (label, weight, pattern) => ({ label, weight, kind: 'structure', pattern });
 const descriptor = (label, weight, test) => ({ label, weight, kind: 'descriptor', test });
@@ -219,6 +259,163 @@ const ACTIVITY_CLASSES = [
       descriptor('High lipophilicity (XLogP > 5)', 0.4, (d) => has(d.xlogp) && d.xlogp > 5),
     ],
   },
+  /* ----- v2 spectrum expansion ----- */
+  {
+    id: 'antifungal',
+    label: 'Antifungal (azole-like)',
+    category: 'Anti-infective chemotype',
+    base: -2.6,
+    features: [
+      structure('Azole ring', 2.0, AZOLE),
+      structure('Benzimidazole', 0.8, BENZIMIDAZOLE),
+      structure('Halogenated aromatic', 0.5, /c\(Cl\)|c\(F\)|cCl|cF/),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Antifungal-like size (MW 200-600)', 0.3, (d) => inRange(d.molecularWeight, 200, 600)),
+      descriptor('Lipophilic (XLogP 1-6)', 0.4, (d) => inRange(d.xlogp, 1, 6)),
+    ],
+  },
+  {
+    id: 'antimalarial',
+    label: 'Antimalarial (quinoline / peroxide)',
+    category: 'Antiparasitic chemotype',
+    base: -2.7,
+    features: [
+      structure('4-Aminoquinoline', 2.8, AMINOQUINOLINE),
+      structure('Quinoline scaffold', 1.0, QUINOLINE),
+      structure('Endoperoxide (artemisinin-like)', 2.4, ENDOPEROXIDE),
+      structure('Biguanide', 1.4, BIGUANIDE),
+      structure('Sesquiterpene lactone', 0.6, /C1\(=O\)OC|OC\(=O\)C1/),
+      descriptor('Antimalarial-like size (MW 250-500)', 0.3, (d) => inRange(d.molecularWeight, 250, 500)),
+      descriptor('Lipophilic (XLogP 2-6)', 0.3, (d) => inRange(d.xlogp, 2, 6)),
+    ],
+  },
+  {
+    id: 'antidiabetic',
+    label: 'Antidiabetic (glucose-lowering)',
+    category: 'Metabolic chemotype',
+    base: -2.4,
+    features: [
+      structure('Sulfonylurea', 2.6, SULFONYLUREA),
+      structure('Biguanide', 2.2, BIGUANIDE),
+      structure('Thiazolidinedione', 2.6, THIAZOLIDINEDIONE),
+      structure('Gliptin-like nitrile / fluoropyrrolidine', 1.8, GLIPTIN),
+      structure('Trifluoromethyl', 0.6, /C\(F\)\(F\)F/),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Oral-drug size (MW 100-400)', 0.3, (d) => inRange(d.molecularWeight, 100, 400)),
+      descriptor('Moderate lipophilicity (XLogP 1-5)', 0.3, (d) => inRange(d.xlogp, 1, 5)),
+    ],
+  },
+  {
+    id: 'cardiovascular',
+    label: 'Cardiovascular (beta-blocker / ACE / CCB / statin)',
+    category: 'Cardioactive chemotype',
+    base: -2.8,
+    features: [
+      structure('Beta-blocker aryloxypropanolamine', 2.6, BETA_BLOCKER),
+      structure('ACE-inhibitor proline carboxylate', 2.6, ACE_INHIBITOR),
+      structure('Statin dihydroxyheptanoate', 2.8, STATIN),
+      structure('Dihydropyridine calcium channel blocker', 2.4, DIHYDROPYRIDINE),
+      structure('Tetrazole (ARB-like)', 1.8, TETRAZOLE),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Cardioactive size (MW 200-500)', 0.3, (d) => inRange(d.molecularWeight, 200, 500)),
+      descriptor('Moderate lipophilicity (XLogP 1-5)', 0.3, (d) => inRange(d.xlogp, 1, 5)),
+      descriptor('Polar but permeable (TPSA 40-140)', 0.2, (d) => inRange(d.tpsa, 40, 140)),
+    ],
+  },
+  {
+    id: 'antidepressant',
+    label: 'Antidepressant (SSRI / tricyclic)',
+    category: 'Neuroactive chemotype',
+    base: -2.9,
+    features: [
+      structure('Aryloxypropanamine (SSRI-like)', 2.2, SSRI),
+      structure('Dibenzocycloheptene / tricyclic', 2.6, TRICYCLIC),
+      structure('Propargylamine (MAOI-like)', 1.8, PROPARGLYAMINE),
+      structure('Piperidine / piperazine side chain', 0.8, PIPERIDINE),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('CNS-like lipophilicity (XLogP 2-5)', 0.3, (d) => inRange(d.xlogp, 2, 5)),
+      descriptor('Low polar surface (TPSA < 90)', 0.4, (d) => has(d.tpsa) && d.tpsa < 90),
+      descriptor('CNS-like size (MW 200-450)', 0.3, (d) => inRange(d.molecularWeight, 200, 450)),
+    ],
+  },
+  {
+    id: 'opioid-analgesic',
+    label: 'Opioid / analgesic-like',
+    category: 'Analgesic chemotype',
+    base: -2.7,
+    features: [
+      structure('Morphinan / opiate scaffold', 2.6, OPIATE_SCAFFOLD),
+      structure('4-Phenylpiperidine', 2.4, PHENYL_PIPERIDINE),
+      structure('Diaryl ketone (methadone-like)', 1.8, DIARYL_KETONE),
+      structure('Cyclohexanol amine (tramadol-like)', 1.6, CYCLOHEXANOL_AMINE),
+      structure('Basic nitrogen', 0.4, BASIC_NITROGEN),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Lipophilic (XLogP 2-5)', 0.3, (d) => inRange(d.xlogp, 2, 5)),
+      descriptor('Analgesic-like size (MW 250-500)', 0.3, (d) => inRange(d.molecularWeight, 250, 500)),
+    ],
+  },
+  {
+    id: 'antihistamine',
+    label: 'Antihistamine (H1-like)',
+    category: 'Anti-allergy chemotype',
+    base: -2.7,
+    features: [
+      structure('Benzhydryl / diaryl methine', 2.2, BENZHYDRYL),
+      structure('Diaryl methine', 1.8, DIARYL_METHINE),
+      structure('Ethylenediamine linker', 1.2, ETHYLENEDIAMINE),
+      structure('Ethanolamine linker', 1.0, ETHANOLAMINE),
+      structure('Piperazine / piperidine', 0.8, PIPERAZINE),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Lipophilic (XLogP 2-5)', 0.4, (d) => inRange(d.xlogp, 2, 5)),
+      descriptor('Low polar surface (TPSA < 90)', 0.3, (d) => has(d.tpsa) && d.tpsa < 90),
+      descriptor('Antihistamine-like size (MW 200-500)', 0.3, (d) => inRange(d.molecularWeight, 200, 500)),
+    ],
+  },
+  {
+    id: 'antipsychotic',
+    label: 'Antipsychotic (phenothiazine / butyrophenone)',
+    category: 'Neuroleptic chemotype',
+    base: -2.8,
+    features: [
+      structure('Phenothiazine', 2.8, PHENOTHIAZINE),
+      structure('Butyrophenone', 2.6, BUTYROPHENONE),
+      structure('Piperazine side chain', 1.0, PIPERAZINE),
+      structure('Basic nitrogen', 0.4, BASIC_NITROGEN),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Lipophilic (XLogP 2-5)', 0.3, (d) => inRange(d.xlogp, 2, 5)),
+      descriptor('Neuroleptic-like size (MW 250-500)', 0.3, (d) => inRange(d.molecularWeight, 250, 500)),
+    ],
+  },
+  {
+    id: 'anticoagulant',
+    label: 'Anticoagulant (coumarin / direct oral)',
+    category: 'Hemostasis chemotype',
+    base: -2.8,
+    features: [
+      structure('Coumarin scaffold', 2.6, COUMARIN),
+      structure('Oxazolidinone (direct oral anticoagulant)', 1.8, OXAZOLIDINONE),
+      structure('Tetrazole', 0.8, TETRAZOLE),
+      descriptor('Aromatic ring present', 0.3, (d) => has(d.aromaticAtoms) && d.aromaticAtoms > 0),
+      descriptor('Anticoagulant-like size (MW 250-500)', 0.3, (d) => inRange(d.molecularWeight, 250, 500)),
+      descriptor('Moderate lipophilicity (XLogP 1-5)', 0.3, (d) => inRange(d.xlogp, 1, 5)),
+      descriptor('Polar surface (TPSA 40-160)', 0.2, (d) => inRange(d.tpsa, 40, 160)),
+    ],
+  },
+  {
+    id: 'antiulcer',
+    label: 'Antiulcer (PPI / H2-blocker-like)',
+    category: 'Acid-suppression chemotype',
+    base: -2.8,
+    features: [
+      structure('Benzimidazole', 1.4, BENZIMIDAZOLE),
+      structure('Sulfoxide', 1.6, SULFOXIDE),
+      structure('Guanidine / H2-blocker', 1.8, GUANIDINE),
+      structure('Imidazole', 0.8, IMIDAZOLE),
+      structure('Azole ring', 0.6, AZOLE),
+      descriptor('Acid-suppressant size (MW 200-450)', 0.3, (d) => inRange(d.molecularWeight, 200, 450)),
+      descriptor('Moderate lipophilicity (XLogP 1-4)', 0.2, (d) => inRange(d.xlogp, 1, 4)),
+    ],
+  },
 ];
 
 /**
@@ -320,7 +517,9 @@ function predictActivity(properties = {}) {
     probability: top.pa,
     classification,
     topActivity: top.label,
+    topCategory: top.category,
     breadth,
+    classCount: profiles.length,
     profiles,
     coverage,
     confidence,
@@ -331,6 +530,7 @@ function predictActivity(properties = {}) {
     })),
     descriptors,
     notes: [
+      `v2 evaluates ${profiles.length} PASS-style bioactivity classes, including anti-inflammatory, kinase, antimicrobial, antifungal, antimalarial, antidiabetic, cardiovascular, CNS/antidepressant, opioid, antihistamine, antipsychotic, anticoagulant, antiulcer, antioxidant, endocrine, DNA-interaction, nucleoside/antiviral and membrane chemotypes.`,
       'Activity scores combine SMILES chemotype features with physicochemical modifiers in transparent per-class logistic models.',
       'The overall activity score is the strongest predicted class probability; higher means more predicted bioactivity to review.',
       'Decision-support only: not a PASS/POST replacement, a trained QSAR classifier, or an experimental assay.',

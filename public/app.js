@@ -515,15 +515,15 @@ function renderActivitySummary(model) {
       <div class="activity-metrics">
         <div class="report-metric"><span>Activity score</span><strong>${model.score}<small>/100</small></strong></div>
         <div class="report-metric"><span>Top Pa (best class)</span><strong>${Number(model.probability).toFixed(3)}</strong></div>
-        <div class="report-metric"><span>Model confidence</span><strong>${model.confidence}%</strong></div>
+        <div class="report-metric"><span>Classes scored</span><strong>${model.classCount ?? model.profiles?.length ?? 0}</strong></div>
         <div class="report-metric"><span>Descriptor coverage</span><strong>${model.coverage}/7</strong></div>
       </div>
       <div class="activity-evidence">
         <span class="activity-label">Top predicted class</span>
-        <p class="activity-top"><strong>${escapeHtml(model.topActivity)}</strong> · Pa ${Number(model.probability).toFixed(3)}${model.breadth ? ` · ${model.breadth} class${model.breadth === 1 ? '' : 'es'} above 0.5` : ''}</p>
+        <p class="activity-top"><strong>${escapeHtml(model.topActivity)}</strong> · ${escapeHtml(model.topCategory || 'PASS-style spectrum')} · Pa ${Number(model.probability).toFixed(3)} · Confidence ${model.confidence}%${model.breadth ? ` · ${model.breadth} class${model.breadth === 1 ? '' : 'es'} above 0.5` : ''}</p>
         <div class="alert-list">${evidence}</div>
       </div>
-      <p class="activity-note">${escapeHtml(model.model)}: chemotype features plus physicochemical modifiers scored in transparent per-class logistic models. Decision-support only — not a PASS/POST replacement, a trained QSAR classifier, or an assay result.</p>
+      <p class="activity-note">${escapeHtml(model.model)}: broad PASS-style spectrum (${model.classCount ?? model.profiles?.length ?? 0} chemotype classes) scored with transparent per-class logistic models. Decision-support only — not a PASS/POST replacement, a trained QSAR classifier, or an assay result.</p>
     </div>
   `;
 }
@@ -617,7 +617,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     }).join('');
   const activitySignalCount = modelProfiles ? modelProfiles.length : activitySignals.length;
   const activityNote = modelProfiles
-    ? 'Pa is the Activity model probability for each chemotype class; Pi is 1 - Pa. Classes are scored from SMILES features and physicochemical modifiers. These are decision-support estimates, not PASS model outputs or experimental measurements.'
+    ? 'Pa is the Activity model probability for each PASS-style chemotype class; Pi is 1 - Pa. The v2 spectrum scores 20 classes from SMILES features and physicochemical modifiers. These are decision-support estimates, not PASS model outputs or experimental measurements.'
     : 'Pa and Pi are ToxiScreen priority probabilities (signal strength vs. its complement), not PASS model outputs. Values are decision-support estimates, not experimental measurements.';
   const chemblRows = (chembl.hits || []).slice(0, 5).map((hit) => `
     <tr><td>${escapeHtml(hit.name || hit.chemblId || 'Record')}</td><td>${escapeHtml(hit.chemblId || 'N/A')}</td><td>${escapeHtml(hit.maxPhase ?? 'N/A')}</td></tr>
@@ -649,7 +649,14 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     bbbPermeant: adme.bbbPermeant ?? null,
     pgpSubstrate: adme.pgpSubstrate ?? null,
     pgpProbability: adme.pgpProbability ?? null,
+    pgpInhibitor: adme.pgpInhibitor ?? null,
+    pgpInhibitorProbability: adme.pgpInhibitorProbability ?? null,
     cypIsoforms: adme.cypIsoforms || [],
+    cypSubstrates: adme.cypSubstrates || [],
+    caco2: adme.caco2 ?? null,
+    proteinBinding: adme.proteinBinding ?? null,
+    renalClearance: adme.renalClearance ?? null,
+    halfLife: adme.halfLife ?? null,
     logKp: adme.logKp ?? null,
   };
   const drugLikeness = adme.drugLikeness || {};
@@ -700,6 +707,14 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
   const pgpProbability = Number.isFinite(Number(pharmacokinetics.pgpProbability))
     ? `<span class="table-note-inline">p=${Number(pharmacokinetics.pgpProbability).toFixed(2)}</span>`
     : '';
+  const pgpInhibitorValue = pharmacokinetics.pgpInhibitor === 'Likely inhibitor'
+    ? 'Yes'
+    : pharmacokinetics.pgpInhibitor === 'Unlikely inhibitor'
+      ? 'No'
+      : pharmacokinetics.pgpInhibitor ?? null;
+  const pgpInhibitorProbability = Number.isFinite(Number(pharmacokinetics.pgpInhibitorProbability))
+    ? `<span class="table-note-inline">p=${Number(pharmacokinetics.pgpInhibitorProbability).toFixed(2)}</span>`
+    : '';
   const cypRows = pharmacokinetics.cypIsoforms?.length
     ? pharmacokinetics.cypIsoforms.map((isoform) => {
         const inhibitor = isoform.inhibitor ? 'Yes' : 'No';
@@ -709,6 +724,32 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
         return [`${isoform.label} inhibitor`, `${flagTag(inhibitor, inhibitor === 'No')} ${probability}`];
       })
     : ['CYP1A2', 'CYP2C19', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((label) => [`${label} inhibitor`, '<span class="muted">N/A</span>']);
+  const cypSubstrateRows = pharmacokinetics.cypSubstrates?.length
+    ? pharmacokinetics.cypSubstrates.map((isoform) => {
+        const substrate = isoform.substrate ? 'Yes' : 'No';
+        const probability = Number.isFinite(Number(isoform.probability))
+          ? `<span class="table-note-inline">p=${Number(isoform.probability).toFixed(2)}</span>`
+          : '';
+        return [`${isoform.label} substrate`, `${flagTag(substrate, substrate === 'No')} ${probability}`];
+      })
+    : ['CYP1A2', 'CYP2C19', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((label) => [`${label} substrate`, '<span class="muted">N/A</span>']);
+
+  const caco2 = pharmacokinetics.caco2;
+  const caco2Value = caco2 && Number.isFinite(Number(caco2.papp))
+    ? `${number(caco2.papp, 2)} <span class="table-note-inline">${escapeHtml(caco2.pappUnit || '10^-6 cm/s')}</span> ${flagTag(caco2.label, caco2.label !== 'Low')}`
+    : '<span class="muted">N/A</span>';
+  const binding = pharmacokinetics.proteinBinding;
+  const bindingValue = binding && Number.isFinite(Number(binding.percentBound))
+    ? `${number(binding.percentBound, 1, '% bound')} <span class="adme-tag adme-neutral">${escapeHtml(binding.label)}</span> <span class="table-note-inline">free ${number(binding.percentFree, 1, '%')}</span>`
+    : '<span class="muted">N/A</span>';
+  const renal = pharmacokinetics.renalClearance;
+  const renalValue = renal && Number.isFinite(Number(renal.mLPerMin))
+    ? `${number(renal.mLPerMin, 1, ' mL/min')} <span class="adme-tag adme-neutral">${escapeHtml(renal.label)}</span> <span class="table-note-inline">low confidence</span>`
+    : '<span class="muted">N/A</span>';
+  const halfLife = pharmacokinetics.halfLife;
+  const halfLifeValue = halfLife && Number.isFinite(Number(halfLife.hours))
+    ? `${number(halfLife.hours, 1, ' h')} <span class="adme-tag adme-neutral">${escapeHtml(halfLife.label)}</span> <span class="table-note-inline">low confidence</span>`
+    : '<span class="muted">N/A</span>';
 
   const physchemTable = twoColumnTable([
     ['Formula', cell(adme.physicochemical?.formula ?? pubChem.formula)],
@@ -747,7 +788,13 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     ['GI absorption', flagTag(pharmacokinetics.giAbsorption, pharmacokinetics.giAbsorption === 'High')],
     ['BBB permeant', flagTag(pharmacokinetics.bbbPermeant, pharmacokinetics.bbbPermeant === 'Yes')],
     ['P-gp substrate', pgpValue ? `${flagTag(pgpValue, pgpValue === 'No')} ${pgpProbability}` : '<span class="muted">N/A</span>'],
+    ['P-gp inhibitor', pgpInhibitorValue ? `${flagTag(pgpInhibitorValue, pgpInhibitorValue === 'No')} ${pgpInhibitorProbability}` : '<span class="muted">N/A</span>'],
     ...cypRows,
+    ...cypSubstrateRows,
+    ['Caco-2 permeability', caco2Value],
+    ['Plasma protein binding', bindingValue],
+    ['Renal clearance (est.)', renalValue],
+    ['Half-life (est.)', halfLifeValue],
     ['Log Kp (cm/s)', number(pharmacokinetics.logKp, 2)],
   ]);
 
@@ -793,7 +840,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     admeSection('Physicochemical properties', physchemTable),
     admeSection('Lipophilicity', lipophilicityTable, 'XLogP3 + ToxiScreen estimate'),
     admeSection('Water solubility', waterSolubilityTable, 'ESOL estimates'),
-    admeSection('Pharmacokinetics', pharmacokineticsTable, 'GI · BBB · P-gp · CYP · log Kp'),
+    admeSection('Pharmacokinetics', pharmacokineticsTable, 'GI · BBB · P-gp · CYP · Caco-2 · binding · clearance'),
     admeSection('Drug-likeness', drugLikenessTable + criteriaDetails, 'Five filters + bioavailability score'),
     admeSection('Medicinal chemistry', medicinalChemistryTable, 'Alerts · lead-likeness · SA'),
   ].join('');
@@ -838,7 +885,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
       </section>
 
       <section id="adme-report" class="report-panel" data-report-panel>
-        ${banner(adme.model || 'ToxiScreen ADME model v3', 'ADME & pharmacokinetics prediction results')}
+        ${banner(adme.model || 'ToxiScreen ADME model v4', 'ADME & pharmacokinetics prediction results')}
         <p class="pass-summary">${descriptorCount} descriptors · Coverage ${adme.coverage ?? 0}/6 · Model confidence ${adme.confidence ?? 'N/A'}%</p>
         <div class="adme-layout">
           <div class="adme-left">
@@ -858,7 +905,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
           </div>
           <div class="adme-sections">${admeSections}</div>
         </div>
-        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, MLOGP, SILICOS-IT, Ali solubility) are not reproduced; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
+        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, MLOGP, SILICOS-IT, Ali solubility) are not reproduced; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
         ${printAction}
       </section>
 

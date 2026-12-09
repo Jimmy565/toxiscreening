@@ -23,6 +23,11 @@ test('ADME model computes ESOL solubility for aspirin', () => {
   assert.equal(adme.drugLikeness.lipinski.passes, true);
   assert.ok(adme.drugLikeness.veber.available);
   assert.equal(adme.pharmacokinetics.cypIsoforms.length, 5);
+  assert.equal(adme.pharmacokinetics.cypSubstrates.length, 5);
+  assert.ok(Number.isFinite(adme.pharmacokinetics.caco2.papp));
+  assert.ok(Number.isFinite(adme.pharmacokinetics.proteinBinding.percentBound));
+  assert.ok(Number.isFinite(adme.pharmacokinetics.renalClearance.mLPerMin));
+  assert.ok(Number.isFinite(adme.pharmacokinetics.halfLife.hours));
   assert.equal(adme.waterSolubility.esol.model, 'ESOL (Delaney 2004)');
   assert.ok(adme.medicinalChemistry.pains.count >= 0);
   assert.ok(adme.score > 0 && adme.score < 100);
@@ -59,9 +64,48 @@ test('ADME model reports N/A instead of imputing missing descriptors', () => {
   assert.equal(adme.waterSolubility.esol, null);
   assert.equal(adme.drugLikeness.bioavailabilityScore, null);
   assert.equal(adme.physicochemical.fractionCsp3, 1);
+  assert.deepEqual(adme.pharmacokinetics.cypSubstrates, []);
+  assert.equal(adme.pharmacokinetics.pgpInhibitor, null);
+  assert.equal(adme.pharmacokinetics.caco2, null);
+  assert.equal(adme.pharmacokinetics.proteinBinding, null);
+  assert.equal(adme.pharmacokinetics.renalClearance, null);
+  assert.equal(adme.pharmacokinetics.halfLife, null);
 });
 
-test('ADME v3 reproduces the SwissADME-style section shape for paracetamol', () => {
+test('ADME v4 adds v4 pharmacokinetic processes', () => {
+  const adme = predictAdme({
+    molecularWeight: 259.34,
+    xlogp: 3.5,
+    tpsa: 41.5,
+    hBondDonors: 2,
+    hBondAcceptors: 3,
+    rotatableBonds: 5,
+    formula: 'C16H21NO2',
+    smiles: 'CC(C)NCC(O)COc1cccc2ccccc12',
+  });
+
+  assert.equal(adme.model, 'ToxiScreen ADME model v4');
+  assert.equal(adme.version, '4.0');
+
+  const pk = adme.pharmacokinetics;
+  assert.ok(['Likely inhibitor', 'Unlikely inhibitor'].includes(pk.pgpInhibitor));
+  assert.ok(pk.pgpInhibitorProbability >= 0 && pk.pgpInhibitorProbability <= 1);
+  assert.equal(pk.cypSubstrates.length, 5);
+  assert.ok(pk.cypSubstrates.every((isoform) => typeof isoform.substrate === 'boolean'));
+  assert.ok(pk.caco2 && pk.caco2.pappUnit === '10^-6 cm/s');
+  assert.ok(pk.proteinBinding && pk.proteinBinding.percentBound >= 0 && pk.proteinBinding.percentBound <= 99.5);
+  assert.ok(pk.renalClearance && pk.renalClearance.mLPerMin > 0);
+  assert.equal(pk.renalClearance.model, 'ToxiScreen heuristic (low confidence)');
+  assert.ok(pk.halfLife && pk.halfLife.hours > 0);
+  assert.equal(pk.halfLife.confidence, 'Low');
+
+  // Backward-compatible headline fields mirror the nested report.
+  assert.equal(adme.pgpInhibitor, pk.pgpInhibitor);
+  assert.deepEqual(adme.cypSubstrates, pk.cypSubstrates);
+  assert.deepEqual(adme.caco2, pk.caco2);
+});
+
+test('ADME v4 reproduces the SwissADME-style section shape for paracetamol', () => {
   const adme = predictAdme({
     molecularWeight: 151.16,
     xlogp: 0.5,

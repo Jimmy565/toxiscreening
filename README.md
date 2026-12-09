@@ -7,15 +7,15 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 - Search by compound name or SMILES
 - Direct SMILES lookup through PubChem when a structure string is entered
 - Tool-inspired profile views for PASS/POST-style activity and ToxiScreen hazard triage
-- Built-in ADME model v3 that turns PubChem descriptors and SMILES into a SwissADME-style report with six sections:
+- Built-in ADME model v4 that turns PubChem descriptors and SMILES into a SwissADME-style report with six sections:
   - Physicochemical properties (formula, molecular weight, heavy/aromatic atoms, fraction Csp3, H-bond counts, molar refractivity, TPSA)
   - Lipophilicity (PubChem XLogP3, a transparent fragment estimate, and a ToxiScreen consensus)
   - Water solubility (ESOL, an ESOL variant, consensus log S, and solubility class)
-  - Pharmacokinetics (GI absorption, BBB permeation, P-gp substrate, CYP1A2/2C19/2C9/2D6/3A4 inhibition, and log Kp)
+  - Pharmacokinetics (GI absorption, BBB permeation, P-gp substrate and inhibitor calls, CYP1A2/2C19/2C9/2D6/3A4 inhibition and substrate calls, Caco-2 permeability, plasma-protein binding, renal clearance, half-life, and log Kp)
   - Drug-likeness (Lipinski, Ghose, Veber, Egan, Muegge, and bioavailability score)
   - Medicinal chemistry (PAINS and Brenk alerts, lead-likeness, and synthetic-accessibility estimate)
 - Built-in Mutagenicity model v1 that scores Ames-style risk from SMILES structural alerts plus physicochemical modifiers, with per-alert explanations
-- Built-in Activity model v1 that produces a PASS-style spectrum of predicted bioactivity classes (Pa/Pi) from SMILES chemotype features and physicochemical modifiers
+- Built-in Activity model v2 that produces a broad PASS-style spectrum of 20 predicted bioactivity classes (Pa/Pi) from SMILES chemotype features and physicochemical modifiers
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
 - Queries public online sources:
   - PubChem
@@ -80,9 +80,9 @@ For feedback, testers can open the [GitHub issue form](https://github.com/Jimmy5
 
 or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes the full ADME profile, descriptor coverage, model confidence, and an ADME risk score (higher = more liabilities to review). Every `/api/predict` compound result also includes the same `adme` object.
 
-The v3 profile is organized into six SwissADME-style sections: `physicochemical`, `lipophilicity`, `waterSolubility`, `pharmacokinetics`, `drugLikeness`, and `medicinalChemistry`. Backward-compatible headline fields (`solubility`, `giAbsorption`, `bbbPermeant`, `pgpSubstrate`, `cypRisk`, `logKp`, and `score`) remain available.
+The v4 profile is organized into six SwissADME-style sections: `physicochemical`, `lipophilicity`, `waterSolubility`, `pharmacokinetics`, `drugLikeness`, and `medicinalChemistry`. The `pharmacokinetics` section now also reports `pgpInhibitor`, `cypSubstrates`, `caco2`, `proteinBinding`, `renalClearance`, and `halfLife`. Backward-compatible headline fields (`solubility`, `giAbsorption`, `bbbPermeant`, `pgpSubstrate`, `cypRisk`, `logKp`, and `score`) remain available, and the new process results are mirrored at the top level for convenience.
 
-The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation. Engine-specific SwissADME values (iLOGP, WLOGP, MLOGP, SILICOS-IT, and Ali solubility) are not reproduced; fragment logP, molar refractivity, and the ESOL variant are labeled ToxiScreen estimates.
+The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation. Engine-specific SwissADME values (iLOGP, WLOGP, MLOGP, SILICOS-IT, and Ali solubility) are not reproduced; fragment logP, molar refractivity, and the ESOL variant are labeled ToxiScreen estimates. Renal clearance and half-life are explicitly low-confidence structure-only heuristics.
 
 ## Mutagenicity model API
 
@@ -116,7 +116,7 @@ The model matches literature-motivated SMILES toxicophores (nitro, azo, epoxide,
 
 or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes an overall activity score and classification, model confidence, descriptor coverage, and a sorted `profiles` array of PASS-style classes with Pa/Pi, matched features, and the per-class logistic decision terms. Every `/api/predict` compound result also includes the same `activity` object, and the compound activity score is overridden with the model score when a structure is available. Sequence inputs keep the sequence heuristic and return `activity: null`.
 
-The model covers anti-inflammatory, kinase, antimicrobial, cytotoxicity, CNS/GPCR, antioxidant, endocrine, DNA interaction, nucleoside/antiviral, and membrane/surfactant chemotypes. Physicochemical modifiers only apply once a structural feature for a class has matched, so a plain aromatic ring is not reported as an activity. It is a transparent decision-support heuristic, not a PASS/POST replacement, a trained QSAR classifier, or an experimental result.
+The model covers 20 PASS-style chemotype classes: anti-inflammatory, kinase, antimicrobial, antifungal, antimalarial, antidiabetic, cardiovascular, CNS/GPCR, antidepressant, opioid, antihistamine, antipsychotic, anticoagulant, antiulcer, cytotoxicity, antioxidant, endocrine, DNA interaction, nucleoside/antiviral, and membrane/surfactant. Physicochemical modifiers only apply once a structural feature for a class has matched, so a plain aromatic ring is not reported as an activity. It is a transparent decision-support heuristic, not a PASS/POST replacement, a trained QSAR classifier, or an experimental result.
 
 ## Notes
 
