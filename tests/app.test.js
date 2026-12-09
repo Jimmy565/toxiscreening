@@ -235,3 +235,24 @@ test('ToxiScreen ADME endpoint rejects requests without descriptors or query', a
   assert.equal(response.status, 400);
   assert.match(response.body, /descriptors|query/i);
 });
+
+test('ToxiScreen mutagenicity endpoint flags a structural alert', async () => {
+  const response = await request('/api/mutagenicity', {
+    smiles: 'O=[N+]([O-])c1ccccc1',
+    molecularWeight: 123.11,
+    xlogp: 1.85,
+    tpsa: 45.8,
+  });
+
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.model, 'ToxiScreen Mutagenicity model v1');
+  assert.equal(data.mutagenicity.classification, 'Positive');
+  assert.ok(data.mutagenicity.alerts.some((alert) => alert.id === 'nitro'));
+});
+
+test('ToxiScreen mutagenicity endpoint rejects requests without descriptors or query', async () => {
+  const response = await request('/api/mutagenicity', {});
+  assert.equal(response.status, 400);
+  assert.match(response.body, /descriptors|query/i);
+});

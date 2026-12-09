@@ -436,7 +436,54 @@ function renderAdmeRadar(adme) {
   `;
 }
 
-function renderToolReports(sources, scores, admeModel, query = '') {
+function renderMutagenicityPanel(model) {
+  if (!model || !model.descriptors) {
+    return `
+      <div class="mutagenicity-card">
+        <div class="mutagenicity-head">
+          <h4 class="panel-kicker">Mutagenicity (Ames) model</h4>
+          <span class="status-chip neutral">N/A</span>
+        </div>
+        <p class="mutagenicity-note">The structure-based mutagenicity model requires a small-molecule structure (SMILES). Sequence inputs use the sequence signal shown above.</p>
+      </div>
+    `;
+  }
+
+  const tone = model.classification === 'Positive'
+    ? 'fail'
+    : model.classification === 'Equivocal'
+      ? 'neutral'
+      : 'pass';
+  const alerts = model.alerts?.length
+    ? model.alerts.map((alert) => `<span class="alert-chip">${escapeHtml(alert.label)}</span>`).join('')
+    : '<span class="muted">No structural alerts matched.</span>';
+  const modifiers = model.modifiers?.length
+    ? `<span class="mutagenicity-label">Descriptor modifiers</span><div class="alert-list">${model.modifiers.map((modifier) => `<span class="modifier-chip">${escapeHtml(modifier.label)}</span>`).join('')}</div>`
+    : '';
+
+  return `
+    <div class="mutagenicity-card">
+      <div class="mutagenicity-head">
+        <h4 class="panel-kicker">Mutagenicity (Ames) model</h4>
+        <span class="status-chip ${tone}">${escapeHtml(model.classification)} risk</span>
+      </div>
+      <div class="mutagenicity-metrics">
+        <div class="report-metric"><span>Risk score</span><strong>${model.score}<small>/100</small></strong></div>
+        <div class="report-metric"><span>Probability</span><strong>${Number(model.probability).toFixed(3)}</strong></div>
+        <div class="report-metric"><span>Model confidence</span><strong>${model.confidence}%</strong></div>
+        <div class="report-metric"><span>Descriptor coverage</span><strong>${model.coverage}/7</strong></div>
+      </div>
+      <div class="mutagenicity-alerts">
+        <span class="mutagenicity-label">Structural alerts</span>
+        <div class="alert-list">${alerts}</div>
+        ${modifiers}
+      </div>
+      <p class="mutagenicity-note">${escapeHtml(model.model)}: SMILES structural-alert toxicophores combined with physicochemical modifiers in a transparent logistic score. Decision-support only — not an Ames assay or a trained QSAR classifier.</p>
+    </div>
+  `;
+}
+
+function renderToolReports(sources, scores, admeModel, query = '', mutagenicityModel = null) {
   const pubChem = sources.find((source) => source.source === 'PubChem') || {};
   const chembl = sources.find((source) => source.source === 'ChEMBL') || {};
   const adme = admeModel && admeModel.coverage !== undefined ? admeModel : estimateAdme(pubChem);
@@ -515,7 +562,7 @@ function renderToolReports(sources, scores, admeModel, query = '') {
     ['Activity-priority heuristic', scores.passPost],
     ['Hazard triage', scores.hazardTriage],
     ['Toxicity context', scores.toxicity],
-    ['Mutagenicity alert', scores.mutagenicity],
+    ['Mutagenicity model', scores.mutagenicity],
     ['ADME model compliance', admeSignal],
   ].sort((a, b) => b[1] - a[1]);
   const passRows = activitySignals.map(([name, value], index) => {
@@ -727,7 +774,8 @@ function renderToolReports(sources, scores, admeModel, query = '') {
           <h4 class="panel-kicker">Structural &amp; query alerts</h4>
           <div class="alert-list">${alerts}</div>
         </div>
-        <p class="results-note">Hazard class and mutagenicity signals are ToxiScreen heuristics based on configured alert terms and source availability. They are not validated regulatory predictions or experimental assay results.</p>
+        ${renderMutagenicityPanel(mutagenicityModel)}
+        <p class="results-note">Hazard class uses ToxiScreen source/alert heuristics. Mutagenicity risk comes from the ToxiScreen Mutagenicity model v1 (structural alerts + physicochemical modifiers). Neither is a validated regulatory prediction or experimental assay result.</p>
         ${printAction}
       </section>
     </div>
@@ -748,7 +796,7 @@ function renderResult(payload) {
       <p class="methodology-note">${escapeHtml(limitations || 'Preliminary screening signals require expert and experimental confirmation.')}</p>
     </div>
 
-    ${renderToolReports(sources, scores, payload.adme, overview.query)}
+    ${renderToolReports(sources, scores, payload.adme, overview.query, payload.mutagenicity)}
     ${renderSources(sources)}
   `;
 

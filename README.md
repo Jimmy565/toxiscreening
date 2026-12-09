@@ -13,6 +13,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
   - Potts & Guy skin-permeation estimate (log Kp)
   - P-gp substrate and CYP450 inhibition likelihoods
   - Lipinski, Veber, and Egan drug-likeness filters
+- Built-in Mutagenicity model v1 that scores Ames-style risk from SMILES structural alerts plus physicochemical modifiers, with per-alert explanations
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
 - Queries public online sources:
   - PubChem
@@ -78,6 +79,23 @@ For feedback, testers can open the [GitHub issue form](https://github.com/Jimmy5
 or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes the full prediction, descriptor coverage, model confidence, and an ADME risk score (higher = more liabilities to review). Every `/api/predict` compound result also includes the same `adme` object.
 
 The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation.
+
+## Mutagenicity model API
+
+`POST /api/mutagenicity` runs the structure-based Ames-style mutagenicity model directly. Send PubChem-style descriptors and (ideally) a SMILES string:
+
+```json
+{
+  "molecularWeight": 123.11,
+  "xlogp": 1.85,
+  "tpsa": 45.8,
+  "smiles": "O=[N+]([O-])c1ccccc1"
+}
+```
+
+or `{ "query": "nitrobenzene" }` to resolve descriptors through PubChem first. The response includes the probability, 0-100 risk score, Negative/Equivocal/Positive classification, every matched structural alert, descriptor modifiers, coverage, confidence, and the transparent logistic decision terms. Every `/api/predict` compound result also includes the same `mutagenicity` object, and the compound risk score is overridden with the model score when a structure is available. Sequence inputs keep the sequence heuristic and return `mutagenicity: null`.
+
+The model matches literature-motivated SMILES toxicophores (nitro, azo, epoxide, aromatic amine, sulfonate ester, and similar alerts) and combines them with small physicochemical modifiers in a logistic score. It is a transparent decision-support heuristic, not a trained QSAR classifier, an Ames assay, or a regulatory prediction.
 
 ## Notes
 
