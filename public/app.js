@@ -849,6 +849,9 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
 
   const toxClass = hazardClass(scores.hazardTriage);
+  const alerts = scores.alerts?.length
+    ? scores.alerts.map((alert) => `<span class="alert-chip">${escapeHtml(alert)}</span>`).join('')
+    : '<span class="muted">No configured alert terms detected.</span>';
   const toxRows = [
     ['Name', escapeHtml(query || 'Input compound')],
     ['Molecular formula', cell(pubChem.formula)],
