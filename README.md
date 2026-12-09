@@ -14,6 +14,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
   - P-gp substrate and CYP450 inhibition likelihoods
   - Lipinski, Veber, and Egan drug-likeness filters
 - Built-in Mutagenicity model v1 that scores Ames-style risk from SMILES structural alerts plus physicochemical modifiers, with per-alert explanations
+- Built-in Activity model v1 that produces a PASS-style spectrum of predicted bioactivity classes (Pa/Pi) from SMILES chemotype features and physicochemical modifiers
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
 - Queries public online sources:
   - PubChem
@@ -96,6 +97,23 @@ The model is transparent and rule-based. It is not a trained QSAR model, a valid
 or `{ "query": "nitrobenzene" }` to resolve descriptors through PubChem first. The response includes the probability, 0-100 risk score, Negative/Equivocal/Positive classification, every matched structural alert, descriptor modifiers, coverage, confidence, and the transparent logistic decision terms. Every `/api/predict` compound result also includes the same `mutagenicity` object, and the compound risk score is overridden with the model score when a structure is available. Sequence inputs keep the sequence heuristic and return `mutagenicity: null`.
 
 The model matches literature-motivated SMILES toxicophores (nitro, azo, epoxide, aromatic amine, sulfonate ester, and similar alerts) and combines them with small physicochemical modifiers in a logistic score. It is a transparent decision-support heuristic, not a trained QSAR classifier, an Ames assay, or a regulatory prediction.
+
+## Activity model API
+
+`POST /api/activity` runs the structure-based activity model directly. Send PubChem-style descriptors and (ideally) a SMILES string:
+
+```json
+{
+  "molecularWeight": 180.16,
+  "xlogp": 1.2,
+  "tpsa": 63.6,
+  "smiles": "CC(=O)OC1=CC=CC=C1C(=O)O"
+}
+```
+
+or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes an overall activity score and classification, model confidence, descriptor coverage, and a sorted `profiles` array of PASS-style classes with Pa/Pi, matched features, and the per-class logistic decision terms. Every `/api/predict` compound result also includes the same `activity` object, and the compound activity score is overridden with the model score when a structure is available. Sequence inputs keep the sequence heuristic and return `activity: null`.
+
+The model covers anti-inflammatory, kinase, antimicrobial, cytotoxicity, CNS/GPCR, antioxidant, endocrine, DNA interaction, nucleoside/antiviral, and membrane/surfactant chemotypes. Physicochemical modifiers only apply once a structural feature for a class has matched, so a plain aromatic ring is not reported as an activity. It is a transparent decision-support heuristic, not a PASS/POST replacement, a trained QSAR classifier, or an experimental result.
 
 ## Notes
 

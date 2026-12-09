@@ -456,6 +456,18 @@
   border: 1px solid var(--border);
 }
 
+.results-panel .status-chip.warn {
+  color: var(--warning);
+  background: rgba(255, 191, 105, 0.12);
+  border: 1px solid rgba(255, 191, 105, 0.34);
+}
+
+.results-panel .status-chip.info {
+  color: var(--blue);
+  background: rgba(105, 183, 255, 0.12);
+  border: 1px solid rgba(105, 183, 255, 0.3);
+}
+
 /* ---------- Toxicity three-column report ---------- */
 
 .results-panel .tox-layout {
@@ -639,7 +651,8 @@
 
 /* ---------- Mutagenicity model panel ---------- */
 
-.results-panel .mutagenicity-card {
+.results-panel .mutagenicity-card,
+.results-panel .activity-card {
   margin-top: 16px;
   padding: 16px;
   background: var(--panel-alt);
@@ -648,18 +661,25 @@
   border-radius: 6px;
 }
 
-.results-panel .mutagenicity-head {
+.results-panel .activity-card {
+  border-left-color: var(--accent-2);
+}
+
+.results-panel .mutagenicity-head,
+.results-panel .activity-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.results-panel .mutagenicity-head .panel-kicker {
+.results-panel .mutagenicity-head .panel-kicker,
+.results-panel .activity-head .panel-kicker {
   margin: 0;
 }
 
-.results-panel .mutagenicity-metrics {
+.results-panel .mutagenicity-metrics,
+.results-panel .activity-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 8px;
@@ -698,7 +718,8 @@
   margin-top: 12px;
 }
 
-.results-panel .mutagenicity-label {
+.results-panel .mutagenicity-label,
+.results-panel .activity-label {
   display: block;
   margin: 8px 0 6px;
   color: var(--muted);
@@ -707,7 +728,8 @@
   text-transform: uppercase;
 }
 
-.results-panel .mutagenicity-note {
+.results-panel .mutagenicity-note,
+.results-panel .activity-note {
   margin: 12px 0 0;
   color: var(--muted);
   font: 0.76rem/1.5 Arial, sans-serif;
@@ -720,6 +742,38 @@
   background: rgba(105, 183, 255, 0.12);
   border: 1px solid rgba(105, 183, 255, 0.28);
   font: 700 0.72rem Arial, sans-serif;
+}
+
+/* ---------- Activity model panel ---------- */
+
+.results-panel .activity-evidence {
+  margin-top: 12px;
+}
+
+.results-panel .activity-top {
+  margin: 0 0 8px;
+  color: var(--text);
+  font: 0.82rem/1.4 Arial, sans-serif;
+}
+
+.results-panel .activity-top strong {
+  color: var(--accent-2);
+}
+
+.results-panel .activity-chip {
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--accent-2);
+  background: rgba(94, 224, 178, 0.12);
+  border: 1px solid rgba(94, 224, 178, 0.28);
+  font: 700 0.72rem Arial, sans-serif;
+}
+
+.results-panel .activity-category {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font: 0.68rem Arial, sans-serif;
 }
 
 /* ---------- Chips, rules, sources ---------- */

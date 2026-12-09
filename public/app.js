@@ -483,7 +483,52 @@ function renderMutagenicityPanel(model) {
   `;
 }
 
-function renderToolReports(sources, scores, admeModel, query = '', mutagenicityModel = null) {
+function renderActivitySummary(model) {
+  if (!model || !model.descriptors || !model.descriptors.smiles) {
+    return `
+      <div class="activity-card">
+        <div class="activity-head">
+          <h4 class="panel-kicker">Activity model</h4>
+          <span class="status-chip neutral">N/A</span>
+        </div>
+        <p class="activity-note">The structure-based activity model requires a small-molecule SMILES. The table below falls back to the source and risk-signal view for sequence inputs.</p>
+      </div>
+    `;
+  }
+
+  const tone = model.classification === 'High'
+    ? 'pass'
+    : model.classification === 'Moderate'
+      ? 'warn'
+      : 'info';
+  const topProfile = model.profiles?.[0];
+  const evidence = topProfile?.evidence?.length
+    ? topProfile.evidence.map((feature) => `<span class="activity-chip">${escapeHtml(feature.label)}</span>`).join('')
+    : '<span class="muted">No chemotype features matched.</span>';
+
+  return `
+    <div class="activity-card">
+      <div class="activity-head">
+        <h4 class="panel-kicker">Activity model</h4>
+        <span class="status-chip ${tone}">${escapeHtml(model.classification)} activity</span>
+      </div>
+      <div class="activity-metrics">
+        <div class="report-metric"><span>Activity score</span><strong>${model.score}<small>/100</small></strong></div>
+        <div class="report-metric"><span>Top Pa (best class)</span><strong>${Number(model.probability).toFixed(3)}</strong></div>
+        <div class="report-metric"><span>Model confidence</span><strong>${model.confidence}%</strong></div>
+        <div class="report-metric"><span>Descriptor coverage</span><strong>${model.coverage}/7</strong></div>
+      </div>
+      <div class="activity-evidence">
+        <span class="activity-label">Top predicted class</span>
+        <p class="activity-top"><strong>${escapeHtml(model.topActivity)}</strong> · Pa ${Number(model.probability).toFixed(3)}${model.breadth ? ` · ${model.breadth} class${model.breadth === 1 ? '' : 'es'} above 0.5` : ''}</p>
+        <div class="alert-list">${evidence}</div>
+      </div>
+      <p class="activity-note">${escapeHtml(model.model)}: chemotype features plus physicochemical modifiers scored in transparent per-class logistic models. Decision-support only — not a PASS/POST replacement, a trained QSAR classifier, or an assay result.</p>
+    </div>
+  `;
+}
+
+function renderToolReports(sources, scores, admeModel, query = '', mutagenicityModel = null, activityModel = null) {
   const pubChem = sources.find((source) => source.source === 'PubChem') || {};
   const chembl = sources.find((source) => source.source === 'ChEMBL') || {};
   const adme = admeModel && admeModel.coverage !== undefined ? admeModel : estimateAdme(pubChem);
@@ -558,6 +603,9 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
   const admeSignal = Number.isFinite(Number(adme.score))
     ? 100 - Number(adme.score)
     : (Number.isFinite(Number(scores.adme)) ? 100 - Number(scores.adme) : 0);
+  const modelProfiles = activityModel?.profiles?.length && activityModel?.descriptors?.smiles
+    ? activityModel.profiles
+    : null;
   const activitySignals = [
     ['Activity-priority heuristic', scores.passPost],
     ['Hazard triage', scores.hazardTriage],
@@ -565,10 +613,16 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     ['Mutagenicity model', scores.mutagenicity],
     ['ADME model compliance', admeSignal],
   ].sort((a, b) => b[1] - a[1]);
-  const passRows = activitySignals.map(([name, value], index) => {
-    const pa = Math.max(0, Math.min(1, value / 100));
-    return `<tr><td>${index + 1}</td><td>${pa.toFixed(3)}</td><td>${(1 - pa).toFixed(3)}</td><td>${escapeHtml(name)}</td></tr>`;
-  }).join('');
+  const passRows = modelProfiles
+    ? modelProfiles.map((profile, index) => `<tr><td>${index + 1}</td><td>${Number(profile.pa).toFixed(3)}</td><td>${Number(profile.pi).toFixed(3)}</td><td>${escapeHtml(profile.label)}<span class="activity-category">${escapeHtml(profile.category)}</span></td></tr>`).join('')
+    : activitySignals.map(([name, value], index) => {
+      const pa = Math.max(0, Math.min(1, value / 100));
+      return `<tr><td>${index + 1}</td><td>${pa.toFixed(3)}</td><td>${(1 - pa).toFixed(3)}</td><td>${escapeHtml(name)}</td></tr>`;
+    }).join('');
+  const activitySignalCount = modelProfiles ? modelProfiles.length : activitySignals.length;
+  const activityNote = modelProfiles
+    ? 'Pa is the Activity model probability for each chemotype class; Pi is 1 - Pa. Classes are scored from SMILES features and physicochemical modifiers. These are decision-support estimates, not PASS model outputs or experimental measurements.'
+    : 'Pa and Pi are ToxiScreen priority probabilities (signal strength vs. its complement), not PASS model outputs. Values are decision-support estimates, not experimental measurements.';
   const chemblRows = (chembl.hits || []).slice(0, 5).map((hit) => `
     <tr><td>${escapeHtml(hit.name || hit.chemblId || 'Record')}</td><td>${escapeHtml(hit.chemblId || 'N/A')}</td><td>${escapeHtml(hit.maxPhase ?? 'N/A')}</td></tr>
   `).join('');
@@ -700,13 +754,14 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
       </div>
 
       <section id="pass-report" class="report-panel active" data-report-panel>
-        ${banner('ToxiScreen', 'Biological activity prediction results')}
-        <p class="pass-summary">${descriptorCount} descriptors · ${activitySignals.length} predicted signals · ${chembl.hits?.length || 0} ChEMBL matches</p>
+        ${banner(activityModel?.model || 'ToxiScreen', 'Biological activity prediction results')}
+        <p class="pass-summary">${descriptorCount} descriptors · ${activitySignalCount} predicted signals · ${chembl.hits?.length || 0} ChEMBL matches</p>
+        ${renderActivitySummary(activityModel)}
         <table class="pass-table">
           <thead><tr><th>No</th><th>Pa</th><th>Pi</th><th>Activity</th></tr></thead>
           <tbody>${passRows}</tbody>
         </table>
-        <p class="results-note">Pa and Pi are ToxiScreen priority probabilities (signal strength vs. its complement), not PASS model outputs. Values are decision-support estimates, not experimental measurements.</p>
+        <p class="results-note">${activityNote}</p>
         ${chembl.hits?.length ? `<h4 class="panel-kicker">Known compound matches</h4><table class="pass-table compact"><thead><tr><th>Compound</th><th>ChEMBL ID</th><th>Max phase</th></tr></thead><tbody>${chemblRows}</tbody></table>` : ''}
         ${printAction}
       </section>
@@ -796,7 +851,7 @@ function renderResult(payload) {
       <p class="methodology-note">${escapeHtml(limitations || 'Preliminary screening signals require expert and experimental confirmation.')}</p>
     </div>
 
-    ${renderToolReports(sources, scores, payload.adme, overview.query, payload.mutagenicity)}
+    ${renderToolReports(sources, scores, payload.adme, overview.query, payload.mutagenicity, payload.activity)}
     ${renderSources(sources)}
   `;
 

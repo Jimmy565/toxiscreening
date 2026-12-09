@@ -61,6 +61,9 @@ test('ToxiScreen keeps normal compound names as compounds when auto-detecting', 
   assert.equal(response.status, 200);
   assert.match(response.body, /"query":"aspirin"/);
   assert.match(response.body, /"type":"compound"/);
+  const data = JSON.parse(response.body);
+  assert.equal(data.activity.model, 'ToxiScreen Activity model v1');
+  assert.ok(Array.isArray(data.activity.profiles) && data.activity.profiles.length > 0);
 });
 
 test('ToxiScreen accepts protein sequence inputs', async () => {
@@ -253,6 +256,27 @@ test('ToxiScreen mutagenicity endpoint flags a structural alert', async () => {
 
 test('ToxiScreen mutagenicity endpoint rejects requests without descriptors or query', async () => {
   const response = await request('/api/mutagenicity', {});
+  assert.equal(response.status, 400);
+  assert.match(response.body, /descriptors|query/i);
+});
+
+test('ToxiScreen activity endpoint predicts chemotype classes', async () => {
+  const response = await request('/api/activity', {
+    smiles: 'c1ccc2nc3ccccc3cc2c1',
+    molecularWeight: 179.22,
+    xlogp: 3.4,
+    tpsa: 12.9,
+  });
+
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.model, 'ToxiScreen Activity model v1');
+  assert.equal(data.activity.profiles[0].id, 'dna-interaction');
+  assert.equal(data.activity.classification, 'High');
+});
+
+test('ToxiScreen activity endpoint rejects requests without descriptors or query', async () => {
+  const response = await request('/api/activity', {});
   assert.equal(response.status, 400);
   assert.match(response.body, /descriptors|query/i);
 });
