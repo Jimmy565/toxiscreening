@@ -379,19 +379,19 @@ function renderAdmeRadar(adme) {
   const clamp01 = (value) => Math.max(0, Math.min(1, value));
   const numeric = (value) => (value === null || value === undefined || value === ''
     || !Number.isFinite(Number(value)) ? null : Number(value));
-  const xlogp = numeric(descriptors.xlogp);
+  const xlogp = numeric(adme.lipophilicity?.consensus ?? descriptors.xlogp);
   const molecularWeight = numeric(descriptors.molecularWeight);
   const tpsa = numeric(descriptors.tpsa);
   const rotatableBonds = numeric(descriptors.rotatableBonds);
-  const logS = adme.solubility ? numeric(adme.solubility.logS) : null;
-  const aromatic = numeric(descriptors.aromaticProportion);
+  const logS = numeric(adme.waterSolubility?.consensus?.logS ?? adme.solubility?.logS);
+  const fractionCsp3 = numeric(descriptors.fractionCsp3);
 
   const axes = [
     { label: 'LIPO', value: xlogp === null ? null : clamp01((xlogp + 0.7) / 5.7), display: xlogp === null ? 'N/A' : xlogp.toFixed(2) },
     { label: 'SIZE', value: molecularWeight === null ? null : clamp01(molecularWeight / 500), display: molecularWeight === null ? 'N/A' : molecularWeight.toFixed(0) },
     { label: 'POLAR', value: tpsa === null ? null : clamp01(tpsa / 130), display: tpsa === null ? 'N/A' : tpsa.toFixed(0) },
     { label: 'INSOLU', value: logS === null ? null : clamp01(-logS / 6), display: logS === null ? 'N/A' : logS.toFixed(2) },
-    { label: 'INSATU', value: aromatic === null ? null : clamp01(1 - aromatic), display: aromatic === null ? 'N/A' : `${Math.round((1 - aromatic) * 100)}% sp3` },
+    { label: 'INSATU', value: fractionCsp3 === null ? null : clamp01(fractionCsp3), display: fractionCsp3 === null ? 'N/A' : `${Math.round(fractionCsp3 * 100)}% sp3` },
     { label: 'FLEX', value: rotatableBonds === null ? null : clamp01(rotatableBonds / 9), display: rotatableBonds === null ? 'N/A' : rotatableBonds.toFixed(0) },
   ];
 
@@ -568,10 +568,6 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     if (passes === null || passes === undefined) return '<span class="status-chip neutral">N/A</span>';
     return passes ? '<span class="status-chip pass">Pass</span>' : '<span class="status-chip fail">Fail</span>';
   };
-  const ruleChip = (rule, index) => {
-    if (!rule || !rule.available || !Number.isFinite(rule.criteria[index].value)) return statusChip(null);
-    return statusChip(rule.criteria[index].passes);
-  };
   const twoColumnTable = (rows) => `
     <table class="adme-table">
       <tbody>
@@ -629,106 +625,181 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const heavyAtoms = descriptors.heavyAtoms ?? null;
   const aromaticAtoms = descriptors.aromaticAtoms ?? null;
-  const aromaticProportion = descriptors.aromaticProportion;
-  const fractionCsp3 = Number.isFinite(Number(aromaticProportion))
-    ? Math.round((1 - Number(aromaticProportion)) * 1000) / 1000
+  const fractionCsp3 = Number.isFinite(Number(descriptors.fractionCsp3))
+    ? Number(descriptors.fractionCsp3)
     : null;
+  const molarRefractivity = Number.isFinite(Number(descriptors.molarRefractivity))
+    ? Number(descriptors.molarRefractivity)
+    : (Number.isFinite(Number(adme.physicochemical?.molarRefractivity)) ? Number(adme.physicochemical.molarRefractivity) : null);
 
-  const lipinski = adme.drugLikeness?.lipinski;
-  const veber = adme.drugLikeness?.veber;
-  const egan = adme.drugLikeness?.egan;
+  const lipophilicity = adme.lipophilicity || {
+    xlogp3: descriptors.xlogp ?? pubChem.xlogp ?? null,
+    fragmentLogP: null,
+    consensus: descriptors.xlogp ?? pubChem.xlogp ?? null,
+  };
+  const waterSolubility = adme.waterSolubility || {
+    esol: adme.solubility || null,
+    esolVariant: null,
+    consensus: adme.solubility
+      ? { logS: adme.solubility.logS, label: adme.solubility.label }
+      : null,
+  };
+  const pharmacokinetics = adme.pharmacokinetics || {
+    giAbsorption: adme.giAbsorption ?? null,
+    bbbPermeant: adme.bbbPermeant ?? null,
+    pgpSubstrate: adme.pgpSubstrate ?? null,
+    pgpProbability: adme.pgpProbability ?? null,
+    cypIsoforms: adme.cypIsoforms || [],
+    logKp: adme.logKp ?? null,
+  };
+  const drugLikeness = adme.drugLikeness || {};
+  const lipinski = drugLikeness.lipinski;
+  const veber = drugLikeness.veber;
+  const egan = drugLikeness.egan;
+  const medicinalChemistry = adme.medicinalChemistry || {};
+
+  const logSValue = (value) => {
+    if (!Number.isFinite(Number(value))) return '<span class="muted">N/A</span>';
+    return Number(value).toFixed(2);
+  };
+  const flagTag = (value, favorable) => {
+    if (value === null || value === undefined || value === '') {
+      return '<span class="muted">N/A</span>';
+    }
+    const tone = favorable === true ? 'adme-positive' : favorable === false ? 'adme-negative' : 'adme-neutral';
+    return `<span class="adme-tag ${tone}">${escapeHtml(String(value))}</span>`;
+  };
+  const ruleSummary = (rule) => {
+    if (!rule || !rule.available) return '<span class="status-chip neutral">N/A</span>';
+    const count = rule.failures;
+    return `<span class="status-chip ${rule.passes ? 'pass' : 'fail'}">${rule.passes ? 'Yes' : 'No'}</span> <span class="table-note-inline">${count} ${count === 1 ? 'violation' : 'violations'}</span>`;
+  };
+  const alertSummary = (detection) => {
+    if (!detection) return '<span class="muted">N/A</span>';
+    if (!detection.count) return '<span class="status-chip pass">0 alerts</span>';
+    const chips = (detection.alerts || [])
+      .map((alert) => `<span class="alert-chip">${escapeHtml(alert)}</span>`)
+      .join('');
+    return `<div class="adme-alert-group"><span class="status-chip warn">${detection.count} ${detection.count === 1 ? 'alert' : 'alerts'}</span><div class="alert-list">${chips}</div></div>`;
+  };
+  const admeSection = (title, content, note = '') => `
+    <section class="adme-section">
+      <div class="adme-section-head">
+        <h4 class="panel-kicker">${escapeHtml(title)}</h4>
+        ${note ? `<span class="adme-section-note">${escapeHtml(note)}</span>` : ''}
+      </div>
+      ${content}
+    </section>
+  `;
+
+  const pgpValue = pharmacokinetics.pgpSubstrate === 'Likely substrate'
+    ? 'Yes'
+    : pharmacokinetics.pgpSubstrate === 'Unlikely substrate'
+      ? 'No'
+      : pharmacokinetics.pgpSubstrate ?? null;
+  const pgpProbability = Number.isFinite(Number(pharmacokinetics.pgpProbability))
+    ? `<span class="table-note-inline">p=${Number(pharmacokinetics.pgpProbability).toFixed(2)}</span>`
+    : '';
+  const cypRows = pharmacokinetics.cypIsoforms?.length
+    ? pharmacokinetics.cypIsoforms.map((isoform) => {
+        const inhibitor = isoform.inhibitor ? 'Yes' : 'No';
+        const probability = Number.isFinite(Number(isoform.probability))
+          ? `<span class="table-note-inline">p=${Number(isoform.probability).toFixed(2)}</span>`
+          : '';
+        return [`${isoform.label} inhibitor`, `${flagTag(inhibitor, inhibitor === 'No')} ${probability}`];
+      })
+    : ['CYP1A2', 'CYP2C19', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((label) => [`${label} inhibitor`, '<span class="muted">N/A</span>']);
 
   const physchemTable = twoColumnTable([
-    ['Formula', cell(pubChem.formula)],
-    ['Molecular weight', number(pubChem.molecularWeight, 2, ' g/mol')],
+    ['Formula', cell(adme.physicochemical?.formula ?? pubChem.formula)],
+    ['Molecular weight', number(adme.physicochemical?.molecularWeight ?? pubChem.molecularWeight, 2, ' g/mol')],
     ['Num. heavy atoms', cell(heavyAtoms)],
     ['Num. arom. heavy atoms', cell(aromaticAtoms)],
     ['Fraction Csp3', fractionCsp3 === null ? '<span class="muted">N/A</span>' : fractionCsp3.toFixed(3)],
-    ['Num. rotatable bonds', cell(pubChem.rotatableBonds)],
-    ['Num. H-bond acceptors', cell(pubChem.hBondAcceptors)],
-    ['Num. H-bond donors', cell(pubChem.hBondDonors)],
-    ['Molar refractivity', '<span class="muted">N/A</span>'],
-    ['TPSA', number(pubChem.tpsa, 1, ' Å²')],
-    ['XLogP', number(pubChem.xlogp, 2)],
-    ['Molecular complexity', cell(pubChem.complexity)],
-    ['ESOL log S', adme.solubility ? adme.solubility.logS.toFixed(2) : '<span class="muted">N/A</span>'],
+    ['Num. rotatable bonds', cell(descriptors.rotatableBonds ?? pubChem.rotatableBonds)],
+    ['Num. H-bond acceptors', cell(descriptors.hBondAcceptors ?? pubChem.hBondAcceptors)],
+    ['Num. H-bond donors', cell(descriptors.hBondDonors ?? pubChem.hBondDonors)],
+    ['Molar refractivity', number(molarRefractivity, 2, ' cm³/mol')],
+    ['TPSA', number(descriptors.tpsa ?? pubChem.tpsa, 1, ' Å²')],
+  ]);
+
+  const lipophilicityTable = twoColumnTable([
+    ['iLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['XLOGP3 (PubChem)', number(lipophilicity.xlogp3, 2)],
+    ['WLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['MLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['Consensus logP (ToxiScreen)', number(lipophilicity.consensus, 2)],
+    ['Fragment logP (ToxiScreen)', number(lipophilicity.fragmentLogP, 2)],
+  ]);
+
+  const waterSolubilityTable = twoColumnTable([
+    ['ESOL (Delaney 2004)', logSValue(waterSolubility.esol?.logS)],
+    ['Ali', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['Consensus log S', logSValue(waterSolubility.consensus?.logS)],
+    ['ESOL variant (ToxiScreen)', logSValue(waterSolubility.esolVariant?.logS)],
+    ['Solubility class', admeTag(waterSolubility.consensus?.label || waterSolubility.esol?.label)],
     ['ESOL solubility', solubilityValue ? escapeHtml(solubilityValue) : '<span class="muted">N/A</span>'],
-    ['Solubility class', admeTag(adme.solubility?.label)],
-    ['GI absorption', admeTag(adme.giAbsorption)],
   ]);
 
-  const lipinskiTable = twoColumnTable([
-    ['Drug-likeness score', adme.drugLikeness?.score === null || adme.drugLikeness?.score === undefined ? '<span class="muted">N/A</span>' : `${adme.drugLikeness.score}/100`],
-    ['Lipinski violations', lipinski ? `${lipinski.failures}` : '<span class="muted">N/A</span>'],
-    ['Molecular weight ≤ 500', `${number(pubChem.molecularWeight, 2, ' g/mol')} ${ruleChip(lipinski, 0)}`],
-    ['XLogP ≤ 5', `${number(pubChem.xlogp, 2)} ${ruleChip(lipinski, 1)}`],
-    ['H-bond donors ≤ 5', `${cell(pubChem.hBondDonors)} ${ruleChip(lipinski, 2)}`],
-    ['H-bond acceptors ≤ 10', `${cell(pubChem.hBondAcceptors)} ${ruleChip(lipinski, 3)}`],
-    ['Veber: rotatable bonds ≤ 10', `${cell(pubChem.rotatableBonds)} ${ruleChip(veber, 0)}`],
-    ['Veber: TPSA ≤ 140 Å²', `${number(pubChem.tpsa, 1, ' Å²')} ${ruleChip(veber, 1)}`],
-    ['Egan absorption filter', statusChip(egan && egan.available ? egan.passes : null)],
+  const pharmacokineticsTable = twoColumnTable([
+    ['GI absorption', flagTag(pharmacokinetics.giAbsorption, pharmacokinetics.giAbsorption === 'High')],
+    ['BBB permeant', flagTag(pharmacokinetics.bbbPermeant, pharmacokinetics.bbbPermeant === 'Yes')],
+    ['P-gp substrate', pgpValue ? `${flagTag(pgpValue, pgpValue === 'No')} ${pgpProbability}` : '<span class="muted">N/A</span>'],
+    ...cypRows,
+    ['Log Kp (cm/s)', number(pharmacokinetics.logKp, 2)],
   ]);
 
-  const bbbTable = twoColumnTable([
-    ['BBB permeant', admeTag(adme.bbbPermeant)],
-    ['TPSA', number(pubChem.tpsa, 1, ' Å²')],
-    ['XLogP', number(pubChem.xlogp, 2)],
-    ['Method', '<span class="table-note-inline">BOILED-Egg-style rule: TPSA ≤ 90 Å² and −1 ≤ XLogP ≤ 4.</span>'],
+  const bioavailabilityScore = drugLikeness.bioavailabilityScore;
+  const drugLikenessTable = twoColumnTable([
+    ['Lipinski rule of five', ruleSummary(lipinski)],
+    ['Ghose filter', ruleSummary(drugLikeness.ghose)],
+    ['Veber oral bioavailability', ruleSummary(veber)],
+    ['Egan absorption filter', ruleSummary(egan)],
+    ['Muegge filter', ruleSummary(drugLikeness.muegge)],
+    ['Bioavailability score', Number.isFinite(Number(bioavailabilityScore)) ? Number(bioavailabilityScore).toFixed(2) : '<span class="muted">N/A</span>'],
   ]);
 
-  const cypTable = twoColumnTable([
-    ['CYP450 inhibition risk', admeTag(adme.cypRisk)],
-    ['Model probability', adme.cypProbability === null || adme.cypProbability === undefined ? '<span class="muted">N/A</span>' : Number(adme.cypProbability).toFixed(2)],
-    ['CYP substrate', '<span class="muted">Not modeled</span>'],
-    ['Method', '<span class="table-note-inline">Descriptor logistic model using lipophilicity, TPSA, H-bond acceptors, and molecular weight.</span>'],
-  ]);
-
-  const pgpTable = twoColumnTable([
-    ['P-gp substrate', admeTag(adme.pgpSubstrate)],
-    ['Model probability', adme.pgpProbability === null || adme.pgpProbability === undefined ? '<span class="muted">N/A</span>' : Number(adme.pgpProbability).toFixed(2)],
-    ['P-gp inhibitor', '<span class="muted">Not modeled</span>'],
-    ['Method', '<span class="table-note-inline">Descriptor logistic model using molecular weight, TPSA, H-bond donors, and lipophilicity.</span>'],
-  ]);
-
-  const alerts = scores.alerts?.length
-    ? scores.alerts.map((alert) => `<span class="alert-chip">${escapeHtml(alert)}</span>`).join('')
-    : '<span class="muted">No configured alert terms detected.</span>';
-
-  const medchemTable = twoColumnTable([
-    ['Structural alerts', `<div class="alert-list">${alerts}</div>`],
-    ['PAINS', '<span class="muted">N/A</span>'],
-    ['Brenk', '<span class="muted">N/A</span>'],
-    ['Leadlikeness', '<span class="muted">N/A</span>'],
-    ['Synthetic accessibility', '<span class="muted">N/A</span>'],
-    ['Lipinski', statusChip(lipinski && lipinski.available ? lipinski.passes : null)],
-    ['Veber', statusChip(veber && veber.available ? veber.passes : null)],
-    ['Egan', statusChip(egan && egan.available ? egan.passes : null)],
-  ]);
-
-  const admeTabs = [
-    ['physchem', 'Physicochemical'],
-    ['lipinski', 'Lipinski'],
-    ['bbb', 'BBB permeation'],
-    ['cyp', 'CYP'],
-    ['pgp', 'P-gp'],
-    ['medchem', 'Medicinal Chemistry'],
+  const ruleCriteria = [
+    ['Lipinski rule of five', lipinski],
+    ['Ghose filter', drugLikeness.ghose],
+    ['Veber oral bioavailability', veber],
+    ['Egan absorption filter', egan],
+    ['Muegge filter', drugLikeness.muegge],
+    ['Lead-likeness', medicinalChemistry.leadlikeness],
   ];
-  const admeTabButtons = admeTabs
-    .map(([id, label], index) => `<button type="button" class="adme-subtab${index === 0 ? ' active' : ''}" data-adme-tab="${id}">${label}</button>`)
+  const criteriaRows = ruleCriteria
+    .flatMap(([name, rule]) => (rule?.available
+      ? rule.criteria.map((criterion) => `<tr><td>${escapeHtml(name)}</td><td>${escapeHtml(criterion.label)}</td><td>${number(criterion.value, 2)}</td><td><span class="table-note-inline">${escapeHtml(criterion.guideline)}</span></td><td>${statusChip(criterion.passes)}</td></tr>`)
+      : []))
     .join('');
-  const admePanels = [
-    ['physchem', 'Physicochemical properties', physchemTable],
-    ['lipinski', 'Lipinski & drug-likeness', lipinskiTable],
-    ['bbb', 'BBB permeation', bbbTable],
-    ['cyp', 'CYP inhibition', cypTable],
-    ['pgp', 'P-gp substrate / inhibitor', pgpTable],
-    ['medchem', 'Medicinal chemistry', medchemTable],
-  ].map(([id, title, content], index) => `
-    <div class="adme-subpanel${index === 0 ? ' active' : ''}" data-adme-panel="${id}">
-      <h4 class="panel-kicker">${title}</h4>
-      ${content}
-    </div>
-  `).join('');
+  const criteriaDetails = criteriaRows
+    ? `<details class="adme-details"><summary>Rule criteria and thresholds</summary><div class="table-scroll"><table class="adme-table adme-criteria-table"><thead><tr><th>Rule</th><th>Criterion</th><th>Value</th><th>Guideline</th><th>Result</th></tr></thead><tbody>${criteriaRows}</tbody></table></div></details>`
+    : '';
+
+  const synthetic = medicinalChemistry.syntheticAccessibility;
+  const syntheticValue = synthetic
+    ? `${number(synthetic.score, 2)} <span class="adme-tag ${synthetic.label === 'Easy' ? 'adme-positive' : synthetic.label === 'Hard' ? 'adme-negative' : 'adme-neutral'}">${escapeHtml(synthetic.label)}</span>`
+    : '<span class="muted">N/A</span>';
+  const medicinalChemistryTable = twoColumnTable([
+    ['PAINS alerts', alertSummary(medicinalChemistry.pains)],
+    ['Brenk alerts', alertSummary(medicinalChemistry.brenk)],
+    ['Leadlikeness', ruleSummary(medicinalChemistry.leadlikeness)],
+    ['Synthetic accessibility', syntheticValue],
+  ]);
+
+  const admeSections = [
+    admeSection('Physicochemical properties', physchemTable),
+    admeSection('Lipophilicity', lipophilicityTable, 'XLogP3 + ToxiScreen estimate'),
+    admeSection('Water solubility', waterSolubilityTable, 'ESOL estimates'),
+    admeSection('Pharmacokinetics', pharmacokineticsTable, 'GI · BBB · P-gp · CYP · log Kp'),
+    admeSection('Drug-likeness', drugLikenessTable + criteriaDetails, 'Five filters + bioavailability score'),
+    admeSection('Medicinal chemistry', medicinalChemistryTable, 'Alerts · lead-likeness · SA'),
+  ].join('');
+  const admeScoreValue = Number.isFinite(Number(adme.score)) ? `${adme.score}<small>/100</small>` : 'N/A';
+  const admeConfidenceValue = Number.isFinite(Number(adme.confidence)) ? `${adme.confidence}%` : 'N/A';
+
 
   const toxClass = hazardClass(scores.hazardTriage);
   const toxRows = [
@@ -767,7 +838,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
       </section>
 
       <section id="adme-report" class="report-panel" data-report-panel>
-        ${banner(adme.model || 'ToxiScreen ADME model v2', 'ADME & pharmacokinetics prediction results')}
+        ${banner(adme.model || 'ToxiScreen ADME model v3', 'ADME & pharmacokinetics prediction results')}
         <p class="pass-summary">${descriptorCount} descriptors · Coverage ${adme.coverage ?? 0}/6 · Model confidence ${adme.confidence ?? 'N/A'}%</p>
         <div class="adme-layout">
           <div class="adme-left">
@@ -778,14 +849,16 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
               <p class="molecule-meta">${cell(pubChem.formula)} · ${number(pubChem.molecularWeight, 2, ' g/mol')}</p>
               ${pubChem.smiles ? `<p class="molecule-smiles"><span>SMILES:</span> ${escapeHtml(pubChem.smiles)}</p>` : ''}
             </div>
+            <div class="adme-score-card">
+              <div class="report-metric"><span>ADME liability score</span><strong>${admeScoreValue}</strong></div>
+              <div class="report-metric"><span>Model confidence</span><strong>${admeConfidenceValue}</strong></div>
+              <div class="report-metric"><span>Descriptor coverage</span><strong>${adme.coverage ?? 0}<small>/6</small></strong></div>
+            </div>
             ${renderAdmeRadar(adme)}
           </div>
-          <div class="adme-right">
-            <div class="adme-subtabs" role="tablist" aria-label="ADME panels">${admeTabButtons}</div>
-            ${admePanels}
-          </div>
+          <div class="adme-sections">${admeSections}</div>
         </div>
-        <p class="results-note">The model converts PubChem structure descriptors into rule-based ADME predictions (ESOL, Egan, BOILED-Egg, Potts &amp; Guy). It is not an official SwissADME calculation; missing descriptors are reported as N/A and never imputed.</p>
+        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, MLOGP, SILICOS-IT, Ali solubility) are not reproduced; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
         ${printAction}
       </section>
 
@@ -860,12 +933,6 @@ function renderResult(payload) {
     tab.addEventListener('click', () => {
       resultsBox.querySelectorAll('[data-report-tab]').forEach((item) => item.classList.toggle('active', item === tab));
       resultsBox.querySelectorAll('[data-report-panel]').forEach((panel) => panel.classList.toggle('active', panel.id === tab.dataset.reportTab));
-    });
-  });
-  resultsBox.querySelectorAll('[data-adme-tab]').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      resultsBox.querySelectorAll('[data-adme-tab]').forEach((item) => item.classList.toggle('active', item === tab));
-      resultsBox.querySelectorAll('[data-adme-panel]').forEach((panel) => panel.classList.toggle('active', panel.dataset.admePanel === tab.dataset.admeTab));
     });
   });
   resultsBox.querySelectorAll('[data-print-report]').forEach((button) => {

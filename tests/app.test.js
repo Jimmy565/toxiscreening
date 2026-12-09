@@ -227,9 +227,14 @@ test('ToxiScreen ADME endpoint predicts from submitted descriptors', async () =>
 
   assert.equal(response.status, 200);
   const data = JSON.parse(response.body);
-  assert.equal(data.model, 'ToxiScreen ADME model v2');
+  assert.equal(data.model, 'ToxiScreen ADME model v3');
+  assert.equal(data.version, '3.0');
   assert.equal(data.adme.coverage, 6);
   assert.equal(data.adme.giAbsorption, 'High');
+  assert.equal(data.adme.waterSolubility.esol.model, 'ESOL (Delaney 2004)');
+  assert.equal(data.adme.pharmacokinetics.cypIsoforms.length, 5);
+  assert.equal(data.adme.drugLikeness.lipinski.passes, true);
+  assert.ok(Number.isFinite(data.adme.medicinalChemistry.syntheticAccessibility.score));
   assert.ok(typeof data.adme.score === 'number');
 });
 

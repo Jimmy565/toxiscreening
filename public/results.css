@@ -227,6 +227,108 @@
   gap: 14px;
 }
 
+/* ---------- SwissADME-style report sections ---------- */
+
+.results-panel .adme-score-card {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.results-panel .adme-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.results-panel .adme-section {
+  padding: 12px;
+  background: rgba(7, 17, 28, 0.35);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.results-panel .adme-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.results-panel .adme-section-head .panel-kicker {
+  margin: 0;
+}
+
+.results-panel .adme-section-note {
+  color: var(--muted);
+  font: 0.66rem Arial, sans-serif;
+  text-align: right;
+}
+
+.results-panel .adme-section .adme-table th {
+  width: 58%;
+}
+
+.results-panel .adme-section .adme-table th,
+.results-panel .adme-section .adme-table td {
+  padding: 6px 8px;
+  font-size: 0.76rem;
+}
+
+.results-panel .adme-alert-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.results-panel .adme-alert-group .alert-list {
+  margin: 0;
+}
+
+.results-panel .adme-alert-group .alert-chip {
+  font-size: 0.68rem;
+}
+
+.results-panel .adme-alert-group .status-chip,
+.results-panel .adme-section .status-chip {
+  margin-left: 0;
+}
+
+.results-panel .adme-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.results-panel .adme-details summary {
+  color: var(--blue);
+  cursor: pointer;
+  font: 700 0.72rem Arial, sans-serif;
+}
+
+.results-panel .adme-details .table-scroll {
+  margin-top: 8px;
+  overflow-x: auto;
+}
+
+.results-panel .adme-criteria-table {
+  min-width: 520px;
+  font-size: 0.72rem;
+}
+
+.results-panel .adme-section .adme-table.adme-criteria-table th {
+  width: auto;
+  background: rgba(105, 183, 255, 0.12);
+  color: var(--blue);
+}
+
 .results-panel .molecule-card,
 .results-panel .radar-card {
   background: var(--panel-alt);
@@ -933,6 +1035,10 @@
   }
 
   .results-panel .adme-left {
+    grid-template-columns: 1fr;
+  }
+
+  .results-panel .adme-sections {
     grid-template-columns: 1fr;
   }
 

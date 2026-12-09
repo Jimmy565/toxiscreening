@@ -671,8 +671,8 @@ function buildExpertSummary(query, sources, scores, type = 'compound') {
             method: `${ACTIVITY_MODEL_NAME} (${ACTIVITY_MODEL_VERSION}): PASS-style chemotype classes (anti-inflammatory, kinase, antimicrobial, cytotoxicity, CNS/GPCR, antioxidant, endocrine, DNA interaction, nucleoside/antiviral, membrane/surfactant) scored from SMILES features and physicochemical modifiers. Not a PASS/POST replacement or a trained QSAR classifier.`,
           },
       adme: {
-        label: 'ToxiScreen ADME model v2',
-        method: `${MODEL_NAME} (${MODEL_VERSION}): ESOL solubility, Egan absorption, BOILED-Egg permeability, Potts & Guy log Kp, and drug-likeness filters computed from PubChem descriptors. Not an official SwissADME calculation.`,
+        label: MODEL_NAME,
+        method: `${MODEL_NAME} (${MODEL_VERSION}): SwissADME-style physicochemical, lipophilicity, water-solubility, pharmacokinetic (GI, BBB, P-gp, CYP1A2/2C19/2C9/2D6/3A4, log Kp), drug-likeness (Lipinski, Ghose, Veber, Egan, Muegge, bioavailability score) and medicinal-chemistry (PAINS/Brenk alerts, lead-likeness, synthetic accessibility) sections computed from PubChem descriptors and SMILES. Not an official SwissADME calculation.`,
       },
       toxicity: {
         label: 'ToxiScreen hazard triage',
@@ -1113,7 +1113,7 @@ async function resolvePrediction(rawQuery, inputType = 'auto') {
     mutagenicity,
     activity,
     dataSources,
-    limitations: 'Hazard values are ToxiScreen heuristics. Activity predictions come from the ToxiScreen Activity model v1, ADME from the ToxiScreen ADME model v2, and mutagenicity risk from the ToxiScreen Mutagenicity model v1; all three are transparent decision-support models, not assay results. All findings require experimental confirmation.',
+    limitations: `Hazard values are ToxiScreen heuristics. Activity predictions come from the ToxiScreen Activity model v1, ADME from the ${MODEL_NAME} (${MODEL_VERSION}), and mutagenicity risk from the ToxiScreen Mutagenicity model v1; all three are transparent decision-support models, not assay results. The ADME report is SwissADME-style but is not an official SwissADME calculation, and engine-specific values such as iLOGP, WLOGP, MLOGP, SILICOS-IT and Ali solubility are not reproduced. All findings require experimental confirmation.`,
   };
 
   setCachedPrediction(cacheKey, 'compound', result);

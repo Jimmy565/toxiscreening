@@ -7,12 +7,13 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 - Search by compound name or SMILES
 - Direct SMILES lookup through PubChem when a structure string is entered
 - Tool-inspired profile views for PASS/POST-style activity and ToxiScreen hazard triage
-- Built-in ADME model v2 that turns PubChem descriptors into:
-  - ESOL water-solubility estimates (log S, mg/mL, solubility class)
-  - Egan gastrointestinal absorption and BOILED-Egg blood-brain barrier calls
-  - Potts & Guy skin-permeation estimate (log Kp)
-  - P-gp substrate and CYP450 inhibition likelihoods
-  - Lipinski, Veber, and Egan drug-likeness filters
+- Built-in ADME model v3 that turns PubChem descriptors and SMILES into a SwissADME-style report with six sections:
+  - Physicochemical properties (formula, molecular weight, heavy/aromatic atoms, fraction Csp3, H-bond counts, molar refractivity, TPSA)
+  - Lipophilicity (PubChem XLogP3, a transparent fragment estimate, and a ToxiScreen consensus)
+  - Water solubility (ESOL, an ESOL variant, consensus log S, and solubility class)
+  - Pharmacokinetics (GI absorption, BBB permeation, P-gp substrate, CYP1A2/2C19/2C9/2D6/3A4 inhibition, and log Kp)
+  - Drug-likeness (Lipinski, Ghose, Veber, Egan, Muegge, and bioavailability score)
+  - Medicinal chemistry (PAINS and Brenk alerts, lead-likeness, and synthetic-accessibility estimate)
 - Built-in Mutagenicity model v1 that scores Ames-style risk from SMILES structural alerts plus physicochemical modifiers, with per-alert explanations
 - Built-in Activity model v1 that produces a PASS-style spectrum of predicted bioactivity classes (Pa/Pi) from SMILES chemotype features and physicochemical modifiers
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
@@ -77,9 +78,11 @@ For feedback, testers can open the [GitHub issue form](https://github.com/Jimmy5
 }
 ```
 
-or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes the full prediction, descriptor coverage, model confidence, and an ADME risk score (higher = more liabilities to review). Every `/api/predict` compound result also includes the same `adme` object.
+or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The response includes the full ADME profile, descriptor coverage, model confidence, and an ADME risk score (higher = more liabilities to review). Every `/api/predict` compound result also includes the same `adme` object.
 
-The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation.
+The v3 profile is organized into six SwissADME-style sections: `physicochemical`, `lipophilicity`, `waterSolubility`, `pharmacokinetics`, `drugLikeness`, and `medicinalChemistry`. Backward-compatible headline fields (`solubility`, `giAbsorption`, `bbbPermeant`, `pgpSubstrate`, `cypRisk`, `logKp`, and `score`) remain available.
+
+The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation. Engine-specific SwissADME values (iLOGP, WLOGP, MLOGP, SILICOS-IT, and Ali solubility) are not reproduced; fragment logP, molar refractivity, and the ESOL variant are labeled ToxiScreen estimates.
 
 ## Mutagenicity model API
 
