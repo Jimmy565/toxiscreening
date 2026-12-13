@@ -634,12 +634,14 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const lipophilicity = adme.lipophilicity || {
     xlogp3: descriptors.xlogp ?? pubChem.xlogp ?? null,
+    mlogp: null,
     fragmentLogP: null,
     consensus: descriptors.xlogp ?? pubChem.xlogp ?? null,
   };
   const waterSolubility = adme.waterSolubility || {
     esol: adme.solubility || null,
     esolVariant: null,
+    ali: null,
     consensus: adme.solubility
       ? { logS: adme.solubility.logS, label: adme.solubility.label }
       : null,
@@ -768,7 +770,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     ['iLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['XLOGP3 (PubChem)', number(lipophilicity.xlogp3, 2)],
     ['WLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
-    ['MLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['MLOGP (ToxiScreen)', number(lipophilicity.mlogp, 2)],
     ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['Consensus logP (ToxiScreen)', number(lipophilicity.consensus, 2)],
     ['Fragment logP (ToxiScreen)', number(lipophilicity.fragmentLogP, 2)],
@@ -776,7 +778,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const waterSolubilityTable = twoColumnTable([
     ['ESOL (Delaney 2004)', logSValue(waterSolubility.esol?.logS)],
-    ['Ali', '<span class="table-note-inline">N/A — external calculator</span>'],
+    ['Ali log S (ToxiScreen)', logSValue(waterSolubility.ali?.logS)],
     ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['Consensus log S', logSValue(waterSolubility.consensus?.logS)],
     ['ESOL variant (ToxiScreen)', logSValue(waterSolubility.esolVariant?.logS)],
@@ -838,8 +840,8 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const admeSections = [
     admeSection('Physicochemical properties', physchemTable),
-    admeSection('Lipophilicity', lipophilicityTable, 'XLogP3 + ToxiScreen estimate'),
-    admeSection('Water solubility', waterSolubilityTable, 'ESOL estimates'),
+    admeSection('Lipophilicity', lipophilicityTable, 'XLogP3 + ToxiScreen MLOGP/fragment estimates'),
+    admeSection('Water solubility', waterSolubilityTable, 'ESOL + Ali estimates'),
     admeSection('Pharmacokinetics', pharmacokineticsTable, 'GI · BBB · P-gp · CYP · Caco-2 · binding · clearance'),
     admeSection('Drug-likeness', drugLikenessTable + criteriaDetails, 'Five filters + bioavailability score'),
     admeSection('Medicinal chemistry', medicinalChemistryTable, 'Alerts · lead-likeness · SA'),
@@ -908,7 +910,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
           </div>
           <div class="adme-sections">${admeSections}</div>
         </div>
-        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, MLOGP, SILICOS-IT, Ali solubility) are not reproduced; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
+        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, SILICOS-IT) are not reproduced. MLOGP and Ali log S are ToxiScreen implementations of published equations, not official SwissADME outputs; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
         ${printAction}
       </section>
 

@@ -6,8 +6,9 @@
  * a SwissADME-style report with six sections:
  *
  *  - Physicochemical properties
- *  - Lipophilicity (XLogP3 from PubChem plus a transparent fragment estimate)
- *  - Water solubility (ESOL and an ESOL variant)
+ *  - Lipophilicity (XLogP3 from PubChem, MLOGP and a transparent fragment
+ *    estimate)
+ *  - Water solubility (ESOL, an ESOL variant, and Ali model 3)
  *  - Pharmacokinetics (GI absorption, BBB, P-gp substrate/inhibitor,
  *    CYP1A2/2C19/2C9/2D6/3A4 inhibition and substrate calls, Caco-2
  *    permeability, plasma-protein binding, renal clearance, half-life, log Kp)
@@ -17,10 +18,13 @@
  * The model is intentionally transparent: every prediction records the
  * descriptors it used so a reviewer can audit the result. It is not an
  * official SwissADME calculation, a trained QSAR model, or an experimental
- * measurement. Engine-specific SwissADME values (iLOGP, WLOGP, MLOGP,
- * SILICOS-IT) are not reproduced; where a value is a ToxiScreen estimate the
- * report labels it as such.
+ * measurement. Engine-specific SwissADME values (iLOGP, WLOGP, SILICOS-IT)
+ * are not reproduced. MLOGP and Ali solubility are ToxiScreen implementations
+ * of their published equations and are labelled as such, so they are not
+ * confused with official SwissADME outputs or experimental measurements.
  */
+
+const { estimateMlogp } = require('./mlogp');
 
 const MODEL_NAME = 'ToxiScreen ADME model v4';
 const MODEL_VERSION = '4.0';
@@ -293,6 +297,44 @@ function esolVariant({ molecularWeight, xlogp, rotatableBonds, aromaticProportio
     molPerL: round(Math.pow(10, logS), 6),
     label: solubilityLabel(logS),
   };
+}
+
+/**
+ * Ali et al. (2012) model 3 aqueous-solubility estimate (ToxiScreen
+ * implementation). Model 3 is a two-descriptor equation using XLogP3 and
+ * TPSA. The coefficients below reproduce the Ali reference values used during
+ * development to within about 0.17 log units; this is a ToxiScreen
+ * implementation, not an official SwissADME output or an experimental
+ * measurement.
+ */
+function aliSolubility({ xlogp, tpsa, molecularWeight }) {
+  if (xlogp === null || tpsa === null) return null;
+
+  const logS = 0.4513 - 1.0342 * xlogp - 0.0218 * tpsa;
+  const molPerL = Math.pow(10, logS);
+  const mgPerMl = molecularWeight === null ? null : molPerL * molecularWeight;
+
+  return {
+    model: 'Ali et al. model 3 (ToxiScreen implementation)',
+    logS: round(logS),
+    mgPerMl: mgPerMl === null ? null : round(mgPerMl, 6),
+    molPerL: round(molPerL, 6),
+    label: solubilityLabel(logS),
+  };
+}
+
+/**
+ * MLOGP is computed by the dedicated graph parser in mlogp.js. Unsupported
+ * SMILES features return null so the report shows N/A rather than an
+ * unreliable value.
+ */
+function mlogpEstimate(smiles) {
+  if (typeof smiles !== 'string' || !smiles.trim()) return null;
+  try {
+    return estimateMlogp(smiles);
+  } catch {
+    return null;
+  }
 }
 
 function eganAbsorption({ xlogp, tpsa }) {
@@ -881,10 +923,12 @@ function predictAdme(properties = {}) {
   const totalAtoms = heavyAtoms !== null && hydrogenCount !== null ? heavyAtoms + hydrogenCount : null;
   const molarRefractivity = estimateMolarRefractivity(descriptors.formula, structure);
   const fragmentLogPValue = fragmentLogP(descriptors.formula, structure, descriptors.smiles);
+  const mlogpResult = mlogpEstimate(descriptors.smiles);
   const fractionCsp3 = structure.totalCarbons ? round(structure.aliphaticCarbons / structure.totalCarbons, 3) : null;
 
   const solubility = esolSolubility({ ...descriptors, aromaticProportion });
   const solubilityVariant = esolVariant({ ...descriptors, aromaticProportion });
+  const ali = aliSolubility(descriptors);
   const giAbsorption = eganAbsorption(descriptors);
   const bbbPermeant = bbbPermeability(descriptors);
   const pgp = pgpSubstrate(descriptors);
@@ -997,14 +1041,26 @@ function predictAdme(properties = {}) {
     physicochemical,
     lipophilicity: {
       xlogp3: descriptors.xlogp,
+      mlogp: mlogpResult?.value ?? null,
+      mlogpDescriptors: mlogpResult?.descriptors ?? null,
       fragmentLogP: fragmentLogPValue,
       consensus: consensusLogP,
-      methods: { xlogp3: 'PubChem XLogP3', fragmentLogP: 'ToxiScreen fragment estimate' },
+      methods: {
+        xlogp3: 'PubChem XLogP3',
+        mlogp: 'ToxiScreen implementation of Moriguchi (1992)',
+        fragmentLogP: 'ToxiScreen fragment estimate',
+      },
     },
     waterSolubility: {
       esol: solubility,
       esolVariant: solubilityVariant,
+      ali,
       consensus: consensusSolubility,
+      methods: {
+        esol: 'ESOL (Delaney 2004)',
+        esolVariant: 'ESOL variant (ToxiScreen)',
+        ali: 'Ali et al. model 3 (ToxiScreen implementation)',
+      },
     },
     pharmacokinetics: {
       giAbsorption,
@@ -1048,7 +1104,8 @@ function predictAdme(properties = {}) {
       'v4 adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life to the pharmacokinetic section.',
       'Values are transparent rule- or descriptor-based estimates computed from PubChem descriptors and SMILES. They are not official SwissADME outputs or experimental measurements.',
       'Renal clearance and half-life are explicitly low-confidence heuristics: structure-only models cannot capture transporter or physiological variation.',
-      'iLOGP, WLOGP, MLOGP and SILICOS-IT engine values are not reproduced; the fragment logP and molar refractivity rows are ToxiScreen estimates.',
+      'iLOGP, WLOGP and SILICOS-IT engine values are not reproduced. MLOGP and Ali solubility are ToxiScreen implementations of their published equations, not official SwissADME outputs.',
+      'MLOGP is reported as N/A when the SMILES uses unsupported elements or features; Ali solubility is N/A when XLogP3 or TPSA is missing.',
       `Descriptor coverage: ${coverage}/6. Missing descriptors are reported as N/A and never imputed.`,
     ],
   };
@@ -1061,6 +1118,7 @@ module.exports = {
   parseFormula,
   esolSolubility,
   esolVariant,
+  aliSolubility,
   eganAbsorption,
   bbbPermeability,
   pgpSubstrate,

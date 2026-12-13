@@ -1033,7 +1033,7 @@ async function resolvePrediction(rawQuery, inputType = 'auto') {
 
   // Bump the schema version whenever the result shape or models change so
   // predictions cached by older deployments are not replayed.
-  const cacheKey = `v6:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
+  const cacheKey = `v7:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
   const cached = getCachedPrediction(cacheKey);
   if (cached) {
     return { ...cached, cached: true };
@@ -1118,7 +1118,7 @@ async function resolvePrediction(rawQuery, inputType = 'auto') {
     mutagenicity,
     activity,
     dataSources,
-    limitations: `Hazard values are ToxiScreen heuristics. Activity predictions come from the ${ACTIVITY_MODEL_NAME} (${ACTIVITY_MODEL_VERSION}), ADME from the ${MODEL_NAME} (${MODEL_VERSION}), and mutagenicity risk from the ToxiScreen Mutagenicity model v1; all three are transparent decision-support models, not assay results. The ADME report is SwissADME-style but is not an official SwissADME calculation, and engine-specific values such as iLOGP, WLOGP, MLOGP, SILICOS-IT and Ali solubility are not reproduced. Renal clearance and half-life are low-confidence structure-only heuristics. All findings require experimental confirmation.`,
+    limitations: `Hazard values are ToxiScreen heuristics. Activity predictions come from the ${ACTIVITY_MODEL_NAME} (${ACTIVITY_MODEL_VERSION}), ADME from the ${MODEL_NAME} (${MODEL_VERSION}), and mutagenicity risk from the ToxiScreen Mutagenicity model v1; all three are transparent decision-support models, not assay results. The ADME report is SwissADME-style but is not an official SwissADME calculation; iLOGP, WLOGP and SILICOS-IT are not reproduced, while MLOGP and Ali log S are ToxiScreen implementations of published equations. Renal clearance and half-life are low-confidence structure-only heuristics. All findings require experimental confirmation.`,
   };
 
   setCachedPrediction(cacheKey, 'compound', result);

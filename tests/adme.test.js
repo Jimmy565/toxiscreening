@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { predictAdme, analyzeSmiles, MODEL_NAME, MODEL_VERSION } = require('../adme.js');
+const { estimateMlogp } = require('../mlogp.js');
 
 test('ADME model computes ESOL solubility for aspirin', () => {
   const adme = predictAdme({
@@ -186,4 +187,53 @@ test('SMILES analysis separates heavy and aromatic atoms', () => {
   const kekule = analyzeSmiles('C1=CC=CC=C1');
   assert.equal(kekule.heavyAtoms, 6);
   assert.equal(kekule.aromaticAtoms, 6);
+});
+
+test('ADME model computes MLOGP and Ali solubility for aspirin', () => {
+  const adme = predictAdme({
+    molecularWeight: 180.16,
+    xlogp: 1.19,
+    tpsa: 63.6,
+    hBondDonors: 1,
+    hBondAcceptors: 4,
+    rotatableBonds: 3,
+    formula: 'C9H8O4',
+    smiles: 'CC(=O)OC1=CC=CC=C1C(=O)O',
+  });
+
+  assert.equal(adme.lipophilicity.mlogp, 0.89);
+  assert.equal(adme.lipophilicity.mlogpDescriptors.CX, 9);
+  assert.equal(adme.lipophilicity.mlogpDescriptors.NO, 4);
+  assert.equal(adme.lipophilicity.mlogpDescriptors.POL, 2);
+  assert.equal(adme.lipophilicity.methods.mlogp, 'ToxiScreen implementation of Moriguchi (1992)');
+  assert.equal(adme.waterSolubility.ali.model, 'Ali et al. model 3 (ToxiScreen implementation)');
+  assert.equal(adme.waterSolubility.ali.logS, -2.17);
+  assert.ok(adme.waterSolubility.ali.mgPerMl > 1);
+});
+
+test('ADME model reports N/A for unavailable MLOGP and Ali inputs', () => {
+  const noSmiles = predictAdme({
+    molecularWeight: 180.16,
+    xlogp: 1.19,
+    tpsa: 63.6,
+    rotatableBonds: 3,
+    formula: 'C9H8O4',
+  });
+  assert.equal(noSmiles.lipophilicity.mlogp, null);
+  assert.equal(noSmiles.lipophilicity.mlogpDescriptors, null);
+  assert.ok(Number.isFinite(noSmiles.waterSolubility.ali.logS));
+
+  const noXlogp = predictAdme({ smiles: 'CCO', tpsa: 20.2, molecularWeight: 46.07 });
+  assert.equal(noXlogp.waterSolubility.ali, null);
+
+  const unsupported = predictAdme({ smiles: '[Se]C', xlogp: 0.5, tpsa: 20 });
+  assert.equal(unsupported.lipophilicity.mlogp, null);
+});
+
+test('MLOGP implementation matches published-equation spot checks', () => {
+  assert.equal(estimateMlogp('c1ccccc1').value, 3.17);
+  assert.equal(estimateMlogp('CCO').value, -0.17);
+  assert.equal(estimateMlogp('NCC(=O)O').value, -3.84);
+  assert.equal(estimateMlogp('CCO.[Na+]').value, -0.17);
+  assert.equal(estimateMlogp('[Se]C'), null);
 });
