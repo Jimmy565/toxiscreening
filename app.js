@@ -460,6 +460,11 @@ const detectSequenceType = (value, inputType = 'auto') => {
   if (inputType === 'protein') return 'protein';
   if (inputType === 'dna') return 'dna';
   if (!query) return 'compound';
+  // Auto-detection only applies to conventionally uppercased sequences.
+  // Protein sequences share the same letters as many lowercase drug names
+  // (for example "warfarin"), so a lowercase word stays a compound. Users can
+  // still force a lowercase sequence with the explicit protein/DNA input type.
+  if (query !== query.toUpperCase()) return 'compound';
   if (looksLikeDna(query)) return 'dna';
   if (looksLikeProtein(query)) return 'protein';
   return 'compound';
@@ -1028,7 +1033,7 @@ async function resolvePrediction(rawQuery, inputType = 'auto') {
 
   // Bump the schema version whenever the result shape or models change so
   // predictions cached by older deployments are not replayed.
-  const cacheKey = `v5:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
+  const cacheKey = `v6:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
   const cached = getCachedPrediction(cacheKey);
   if (cached) {
     return { ...cached, cached: true };

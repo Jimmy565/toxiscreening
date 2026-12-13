@@ -1119,6 +1119,16 @@ async function saveAssessment() {
   }
 }
 
+document.querySelectorAll('[data-example]').forEach((button) => {
+  button.addEventListener('click', () => {
+    const queryInput = document.getElementById('query');
+    const inputType = document.getElementById('input-type');
+    if (queryInput) queryInput.value = button.dataset.example || '';
+    if (inputType) inputType.value = 'auto';
+    if (queryInput) queryInput.focus();
+  });
+});
+
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
 

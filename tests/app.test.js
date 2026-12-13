@@ -67,6 +67,15 @@ test('ToxiScreen keeps normal compound names as compounds when auto-detecting', 
   assert.equal(data.activity.classCount, 20);
 });
 
+test('ToxiScreen does not mistake lowercase drug names for protein sequences', async () => {
+  const response = await request('/api/predict', { query: 'warfarin', inputType: 'auto' });
+  assert.equal(response.status, 200);
+  const data = JSON.parse(response.body);
+  assert.equal(data.type, 'compound');
+  assert.equal(data.query, 'warfarin');
+  assert.ok(data.activity, 'compound results should include the activity model');
+});
+
 test('ToxiScreen accepts protein sequence inputs', async () => {
   const response = await request('/api/predict', { query: 'MKTAYIAKQRQEL', inputType: 'protein' });
   assert.equal(response.status, 200);

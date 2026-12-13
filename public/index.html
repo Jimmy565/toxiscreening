@@ -12,8 +12,8 @@
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="ToxiScreen Hub | Compound screening workspace" />
     <meta name="twitter:description" content="Help test an early-stage compound screening workflow using public data sources." />
-    <link rel="stylesheet" href="styles.css?v=20261217" />
-    <link rel="stylesheet" href="results.css?v=20261217" />
+    <link rel="stylesheet" href="styles.css?v=20261218" />
+    <link rel="stylesheet" href="results.css?v=20261218" />
     <link rel="manifest" href="manifest.json" />
     <meta name="theme-color" content="#07111c" />
   </head>
@@ -82,8 +82,60 @@
                 <option value="dna">DNA sequence</option>
               </select>
               <label for="query">Compound, protein, or DNA input</label>
-              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin, MKTAYIAKQRQEL, or ATGCGTACGTAGCTAG" required />
+              <input id="query" name="query" type="text" value="aspirin" placeholder="e.g. aspirin, MKTAYIAKQRQEL, or ATGCGTACGTAGCTAG" list="compound-examples" required />
+              <datalist id="compound-examples">
+                <option value="aspirin"></option>
+                <option value="caffeine"></option>
+                <option value="paracetamol"></option>
+                <option value="ibuprofen"></option>
+                <option value="naproxen"></option>
+                <option value="diclofenac"></option>
+                <option value="celecoxib"></option>
+                <option value="metformin"></option>
+                <option value="glibenclamide"></option>
+                <option value="pioglitazone"></option>
+                <option value="propranolol"></option>
+                <option value="metoprolol"></option>
+                <option value="atenolol"></option>
+                <option value="amlodipine"></option>
+                <option value="atorvastatin"></option>
+                <option value="warfarin"></option>
+                <option value="clopidogrel"></option>
+                <option value="omeprazole"></option>
+                <option value="chloroquine"></option>
+                <option value="hydroxychloroquine"></option>
+                <option value="fluconazole"></option>
+                <option value="fluoxetine"></option>
+                <option value="sertraline"></option>
+                <option value="morphine"></option>
+                <option value="fentanyl"></option>
+                <option value="tramadol"></option>
+                <option value="diphenhydramine"></option>
+                <option value="chlorpheniramine"></option>
+                <option value="chlorpromazine"></option>
+                <option value="haloperidol"></option>
+                <option value="diazepam"></option>
+                <option value="acyclovir"></option>
+                <option value="oseltamivir"></option>
+                <option value="methotrexate"></option>
+                <option value="amoxicillin"></option>
+                <option value="ciprofloxacin"></option>
+                <option value="salbutamol"></option>
+                <option value="loratadine"></option>
+                <option value="cetirizine"></option>
+              </datalist>
               <button type="submit"><span>Assess compound</span><span aria-hidden="true">&#8594;</span></button>
+              <div class="example-picks" aria-label="Example compounds">
+                <span>Try:</span>
+                <button type="button" class="example-pick" data-example="paracetamol">Paracetamol</button>
+                <button type="button" class="example-pick" data-example="ibuprofen">Ibuprofen</button>
+                <button type="button" class="example-pick" data-example="metformin">Metformin</button>
+                <button type="button" class="example-pick" data-example="propranolol">Propranolol</button>
+                <button type="button" class="example-pick" data-example="fluconazole">Fluconazole</button>
+                <button type="button" class="example-pick" data-example="omeprazole">Omeprazole</button>
+                <button type="button" class="example-pick" data-example="warfarin">Warfarin</button>
+                <button type="button" class="example-pick" data-example="chlorpromazine">Chlorpromazine</button>
+              </div>
             </form>
             <div class="source-list">
               <h3><span class="source-status"></span> Connected public sources</h3>
@@ -173,6 +225,6 @@
         </form>
       </dialog>
     </div>
-    <script src="app.js?v=20261217"></script>
+    <script src="app.js?v=20261218"></script>
   </body>
 </html>

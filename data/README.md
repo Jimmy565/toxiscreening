@@ -19,3 +19,5 @@ c1ccccc1
 ```
 
 The app's batch uploader accepts `.csv` and `.txt` files. It displays processed scores in the workspace and lets you download the complete results as CSV.
+
+`smiles.csv` includes the original generated backbone series plus a curated block of 37 well-known drugs (`drug_001`–`drug_037`) spanning the activity classes used by the v2 model. The search box also offers these compounds as quick-pick examples.

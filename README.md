@@ -16,6 +16,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
   - Medicinal chemistry (PAINS and Brenk alerts, lead-likeness, and synthetic-accessibility estimate)
 - Built-in Mutagenicity model v1 that scores Ames-style risk from SMILES structural alerts plus physicochemical modifiers, with per-alert explanations
 - Built-in Activity model v2 that produces a broad PASS-style spectrum of 20 predicted bioactivity classes (Pa/Pi) from SMILES chemotype features and physicochemical modifiers
+- Curated quick-pick compound examples in the search form, plus a 37-drug dataset (`data/smiles.csv`) for batch testing across the activity classes
 - Large batch SMILES upload with deduplication, rapid/steady processing modes, pause/resume, cancellation, progress, and CSV export
 - Queries public online sources:
   - PubChem
