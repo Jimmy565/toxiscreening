@@ -691,11 +691,10 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
       .join('');
     return `<div class="adme-alert-group"><span class="status-chip warn">${detection.count} ${detection.count === 1 ? 'alert' : 'alerts'}</span><div class="alert-list">${chips}</div></div>`;
   };
-  const admeSection = (title, content, note = '') => `
+  const admeSection = (title, content) => `
     <section class="adme-section">
       <div class="adme-section-head">
         <h4 class="panel-kicker">${escapeHtml(title)}</h4>
-        ${note ? `<span class="adme-section-note">${escapeHtml(note)}</span>` : ''}
       </div>
       ${content}
     </section>
@@ -717,40 +716,41 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
   const pgpInhibitorProbability = Number.isFinite(Number(pharmacokinetics.pgpInhibitorProbability))
     ? `<span class="table-note-inline">p=${Number(pharmacokinetics.pgpInhibitorProbability).toFixed(2)}</span>`
     : '';
-  const cypRows = pharmacokinetics.cypIsoforms?.length
-    ? pharmacokinetics.cypIsoforms.map((isoform) => {
-        const inhibitor = isoform.inhibitor ? 'Yes' : 'No';
-        const probability = Number.isFinite(Number(isoform.probability))
-          ? `<span class="table-note-inline">p=${Number(isoform.probability).toFixed(2)}</span>`
-          : '';
-        return [`${isoform.label} inhibitor`, `${flagTag(inhibitor, inhibitor === 'No')} ${probability}`];
-      })
-    : ['CYP1A2', 'CYP2C19', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((label) => [`${label} inhibitor`, '<span class="muted">N/A</span>']);
-  const cypSubstrateRows = pharmacokinetics.cypSubstrates?.length
-    ? pharmacokinetics.cypSubstrates.map((isoform) => {
-        const substrate = isoform.substrate ? 'Yes' : 'No';
-        const probability = Number.isFinite(Number(isoform.probability))
-          ? `<span class="table-note-inline">p=${Number(isoform.probability).toFixed(2)}</span>`
-          : '';
-        return [`${isoform.label} substrate`, `${flagTag(substrate, substrate === 'No')} ${probability}`];
-      })
-    : ['CYP1A2', 'CYP2C19', 'CYP2C9', 'CYP2D6', 'CYP3A4'].map((label) => [`${label} substrate`, '<span class="muted">N/A</span>']);
+  const cypFlag = (isoform, kind) => {
+    const active = kind === 'inhibitor' ? Boolean(isoform.inhibitor) : Boolean(isoform.substrate);
+    const value = active ? 'Yes' : 'No';
+    const probability = Number.isFinite(Number(isoform.probability))
+      ? ` p=${Number(isoform.probability).toFixed(2)}`
+      : '';
+    const label = String(isoform.label || '').replace(/^CYP/i, '');
+    const title = `${isoform.label} ${kind}: ${value}${probability}`;
+    return `<span class="adme-flag ${active ? 'is-warn' : 'is-ok'}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${escapeHtml(label)} ${value}</span>`;
+  };
+  const cypInhibitionFlags = pharmacokinetics.cypIsoforms?.length
+    ? pharmacokinetics.cypIsoforms.map((isoform) => cypFlag(isoform, 'inhibitor')).join('')
+    : '<span class="muted">N/A</span>';
+  const cypSubstrateFlags = pharmacokinetics.cypSubstrates?.length
+    ? pharmacokinetics.cypSubstrates.map((isoform) => cypFlag(isoform, 'substrate')).join('')
+    : '<span class="muted">N/A</span>';
 
   const caco2 = pharmacokinetics.caco2;
   const caco2Value = caco2 && Number.isFinite(Number(caco2.papp))
     ? `${number(caco2.papp, 2)} <span class="table-note-inline">${escapeHtml(caco2.pappUnit || '10^-6 cm/s')}</span> ${flagTag(caco2.label, caco2.label !== 'Low')}`
     : '<span class="muted">N/A</span>';
   const binding = pharmacokinetics.proteinBinding;
+  const freeFraction = binding && Number.isFinite(Number(binding.percentFree))
+    ? `${Number(binding.percentFree).toFixed(1)}%`
+    : 'N/A';
   const bindingValue = binding && Number.isFinite(Number(binding.percentBound))
-    ? `${number(binding.percentBound, 1, '% bound')} <span class="adme-tag adme-neutral">${escapeHtml(binding.label)}</span> <span class="table-note-inline">free ${number(binding.percentFree, 1, '%')}</span>`
+    ? `<span title="Free fraction ${freeFraction}">${number(binding.percentBound, 1, '% bound')} <span class="adme-tag adme-neutral">${escapeHtml(binding.label)}</span></span>`
     : '<span class="muted">N/A</span>';
   const renal = pharmacokinetics.renalClearance;
   const renalValue = renal && Number.isFinite(Number(renal.mLPerMin))
-    ? `${number(renal.mLPerMin, 1, ' mL/min')} <span class="adme-tag adme-neutral">${escapeHtml(renal.label)}</span> <span class="table-note-inline">low confidence</span>`
+    ? `${number(renal.mLPerMin, 1, ' mL/min')} <span class="adme-tag adme-neutral">${escapeHtml(renal.label)}</span>`
     : '<span class="muted">N/A</span>';
   const halfLife = pharmacokinetics.halfLife;
   const halfLifeValue = halfLife && Number.isFinite(Number(halfLife.hours))
-    ? `${number(halfLife.hours, 1, ' h')} <span class="adme-tag adme-neutral">${escapeHtml(halfLife.label)}</span> <span class="table-note-inline">low confidence</span>`
+    ? `${number(halfLife.hours, 1, ' h')} <span class="adme-tag adme-neutral">${escapeHtml(halfLife.label)}</span>`
     : '<span class="muted">N/A</span>';
 
   const physchemTable = twoColumnTable([
@@ -767,19 +767,16 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
   ]);
 
   const lipophilicityTable = twoColumnTable([
-    ['iLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['XLOGP3 (PubChem)', number(lipophilicity.xlogp3, 2)],
-    ['WLOGP', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['MLOGP (ToxiScreen)', number(lipophilicity.mlogp, 2)],
-    ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['Consensus logP (ToxiScreen)', number(lipophilicity.consensus, 2)],
     ['Fragment logP (ToxiScreen)', number(lipophilicity.fragmentLogP, 2)],
+    ['External engines', '<span class="table-note-inline">iLOGP · WLOGP · SILICOS-IT — N/A</span>'],
   ]);
 
   const waterSolubilityTable = twoColumnTable([
     ['ESOL (Delaney 2004)', logSValue(waterSolubility.esol?.logS)],
     ['Ali log S (ToxiScreen)', logSValue(waterSolubility.ali?.logS)],
-    ['SILICOS-IT', '<span class="table-note-inline">N/A — external calculator</span>'],
     ['Consensus log S', logSValue(waterSolubility.consensus?.logS)],
     ['ESOL variant (ToxiScreen)', logSValue(waterSolubility.esolVariant?.logS)],
     ['Solubility class', admeTag(waterSolubility.consensus?.label || waterSolubility.esol?.label)],
@@ -791,10 +788,10 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     ['BBB permeant', flagTag(pharmacokinetics.bbbPermeant, pharmacokinetics.bbbPermeant === 'Yes')],
     ['P-gp substrate', pgpValue ? `${flagTag(pgpValue, pgpValue === 'No')} ${pgpProbability}` : '<span class="muted">N/A</span>'],
     ['P-gp inhibitor', pgpInhibitorValue ? `${flagTag(pgpInhibitorValue, pgpInhibitorValue === 'No')} ${pgpInhibitorProbability}` : '<span class="muted">N/A</span>'],
-    ...cypRows,
-    ...cypSubstrateRows,
+    ['CYP inhibition', `<div class="adme-flag-list">${cypInhibitionFlags}</div>`],
+    ['CYP substrates', `<div class="adme-flag-list">${cypSubstrateFlags}</div>`],
     ['Caco-2 permeability', caco2Value],
-    ['Plasma protein binding', bindingValue],
+    ['Protein binding', bindingValue],
     ['Renal clearance (est.)', renalValue],
     ['Half-life (est.)', halfLifeValue],
     ['Log Kp (cm/s)', number(pharmacokinetics.logKp, 2)],
@@ -840,11 +837,11 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const admeSections = [
     admeSection('Physicochemical properties', physchemTable),
-    admeSection('Lipophilicity', lipophilicityTable, 'XLogP3 + ToxiScreen MLOGP/fragment estimates'),
-    admeSection('Water solubility', waterSolubilityTable, 'ESOL + Ali estimates'),
-    admeSection('Pharmacokinetics', pharmacokineticsTable, 'GI · BBB · P-gp · CYP · Caco-2 · binding · clearance'),
-    admeSection('Drug-likeness', drugLikenessTable + criteriaDetails, 'Five filters + bioavailability score'),
-    admeSection('Medicinal chemistry', medicinalChemistryTable, 'Alerts · lead-likeness · SA'),
+    admeSection('Lipophilicity', lipophilicityTable),
+    admeSection('Water solubility', waterSolubilityTable),
+    admeSection('Pharmacokinetics', pharmacokineticsTable),
+    admeSection('Drug-likeness', drugLikenessTable + criteriaDetails),
+    admeSection('Medicinal chemistry', medicinalChemistryTable),
   ].join('');
   const admeScoreValue = Number.isFinite(Number(adme.score)) ? `${adme.score}<small>/100</small>` : 'N/A';
   const admeConfidenceValue = Number.isFinite(Number(adme.confidence)) ? `${adme.confidence}%` : 'N/A';
@@ -891,25 +888,25 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
       <section id="adme-report" class="report-panel" data-report-panel>
         ${banner(adme.model || 'ToxiScreen ADME model v4', 'ADME & pharmacokinetics prediction results')}
-        <p class="pass-summary">${descriptorCount} descriptors · Coverage ${adme.coverage ?? 0}/6 · Model confidence ${adme.confidence ?? 'N/A'}%</p>
-        <div class="adme-layout">
-          <div class="adme-left">
-            <div class="molecule-card">
-              <h4 class="panel-kicker">Input compound</h4>
-              <p class="molecule-name">${escapeHtml(query || 'Unknown compound')}</p>
-              ${structureFigure()}
-              <p class="molecule-meta">${cell(pubChem.formula)} · ${number(pubChem.molecularWeight, 2, ' g/mol')}</p>
-              ${pubChem.smiles ? `<p class="molecule-smiles"><span>SMILES:</span> ${escapeHtml(pubChem.smiles)}</p>` : ''}
-            </div>
-            <div class="adme-score-card">
-              <div class="report-metric"><span>ADME liability score</span><strong>${admeScoreValue}</strong></div>
-              <div class="report-metric"><span>Model confidence</span><strong>${admeConfidenceValue}</strong></div>
-              <div class="report-metric"><span>Descriptor coverage</span><strong>${adme.coverage ?? 0}<small>/6</small></strong></div>
-            </div>
-            ${renderAdmeRadar(adme)}
+        <p class="pass-summary">${descriptorCount} descriptors · six-section ADME profile</p>
+        <div class="adme-summary">
+          <div class="adme-compound">
+            <h4 class="panel-kicker">Input compound</h4>
+            <p class="molecule-name">${escapeHtml(query || 'Unknown compound')}</p>
+            <p class="molecule-meta">${cell(pubChem.formula)} · ${number(pubChem.molecularWeight, 2, ' g/mol')}</p>
+            ${pubChem.smiles ? `<p class="molecule-smiles"><span>SMILES:</span> ${escapeHtml(pubChem.smiles)}</p>` : ''}
           </div>
-          <div class="adme-sections">${admeSections}</div>
+          <div class="adme-score-card">
+            <div class="report-metric" title="ADME liability score; higher means more liabilities"><span>Liability</span><strong>${admeScoreValue}</strong></div>
+            <div class="report-metric" title="Model confidence"><span>Confidence</span><strong>${admeConfidenceValue}</strong></div>
+            <div class="report-metric" title="Descriptor coverage"><span>Coverage</span><strong>${adme.coverage ?? 0}<small>/6</small></strong></div>
+          </div>
         </div>
+        <details class="adme-radar-details">
+          <summary>Bioavailability radar</summary>
+          ${renderAdmeRadar(adme)}
+        </details>
+        <div class="adme-sections">${admeSections}</div>
         <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, SILICOS-IT) are not reproduced. MLOGP and Ali log S are ToxiScreen implementations of published equations, not official SwissADME outputs; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
         ${printAction}
       </section>

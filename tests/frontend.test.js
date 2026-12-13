@@ -16,3 +16,14 @@ test('renderToolReports defines the safety-alert chips it renders', () => {
   assert.match(renderToolReports, /const alerts\s*=/, 'alerts must be declared inside renderToolReports');
   assert.match(renderToolReports, /\$\{alerts\}/, 'the safety section should render the alerts chips');
 });
+
+test('ADME report keeps the compact summary and CYP flag layout', () => {
+  const start = source.indexOf('function renderToolReports');
+  const end = source.indexOf('function renderResult');
+  const renderToolReports = source.slice(start, end);
+
+  assert.match(renderToolReports, /class="adme-summary"/);
+  assert.match(renderToolReports, /class="adme-radar-details"/);
+  assert.match(renderToolReports, /class="adme-flag-list"/);
+  assert.doesNotMatch(renderToolReports, /class="adme-layout"/);
+});
