@@ -45,7 +45,7 @@
       </nav>
 
       <main class="wizard-layout">
-        <section class="wizard-step active" data-step="1">
+        <div class="wizard-step active" data-step="1">
           <section class="panel auth-panel step-panel">
             <div class="panel-heading">
               <div><p class="section-kicker">Workspace</p><h2>Account access</h2></div>
@@ -63,9 +63,9 @@
             </div>
             <div id="auth-status" class="status-box hidden"></div>
           </section>
-        </section>
+        </div>
 
-        <section class="wizard-step" data-step="2">
+        <div class="wizard-step" data-step="2">
           <section class="panel search-panel featured-panel step-panel">
             <div class="panel-heading">
               <div><p class="section-kicker">Start here</p><h2>Run a screening check</h2></div>
@@ -125,7 +125,7 @@
                 <option value="cetirizine"></option>
               </datalist>
               <button type="submit"><span>Assess compound</span><span aria-hidden="true">&#8594;</span></button>
-              <div class="example-picks" aria-label="Example compounds">
+              <div class="example-picks" role="group" aria-label="Example compounds">
                 <span>Try:</span>
                 <button type="button" class="example-pick" data-example="paracetamol">Paracetamol</button>
                 <button type="button" class="example-pick" data-example="ibuprofen">Ibuprofen</button>
@@ -159,9 +159,9 @@
             </div>
             <div class="step-actions"><button type="button" id="back-to-account" class="secondary">Back to account</button></div>
           </section>
-        </section>
+        </div>
 
-        <section class="wizard-step" data-step="3">
+        <div class="wizard-step" data-step="3">
           <section class="panel results-panel step-panel">
             <div class="panel-heading">
               <div><p class="section-kicker">Evidence review</p><h2>Assessment results</h2></div>
@@ -172,9 +172,9 @@
             <div class="save-actions"><button type="button" id="continue-review-btn">Continue to review <span aria-hidden="true">&#8594;</span></button></div>
             <div class="step-actions"><button type="button" id="new-assessment-btn" class="secondary">Run another assessment</button></div>
           </section>
-        </section>
+        </div>
 
-        <section class="wizard-step" data-step="4">
+        <div class="wizard-step" data-step="4">
           <section class="panel review-panel step-panel">
             <div class="panel-heading">
               <div><p class="section-kicker">Final step</p><h2>Review and save</h2></div>
@@ -192,7 +192,7 @@
               <div id="history-list" class="history-list"><p class="muted">Login to view your saved assessments.</p></div>
             </div>
           </section>
-        </section>
+        </div>
       </main>
 
       <dialog id="feedback-dialog" class="feedback-dialog">
