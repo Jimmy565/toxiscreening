@@ -691,8 +691,8 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
       .join('');
     return `<div class="adme-alert-group"><span class="status-chip warn">${detection.count} ${detection.count === 1 ? 'alert' : 'alerts'}</span><div class="alert-list">${chips}</div></div>`;
   };
-  const admeSection = (title, content) => `
-    <section class="adme-section">
+  const admeSection = (title, content, key) => `
+    <section class="adme-section adme-section-${key}">
       <div class="adme-section-head">
         <h4 class="panel-kicker">${escapeHtml(title)}</h4>
       </div>
@@ -835,14 +835,18 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     ['Synthetic accessibility', syntheticValue],
   ]);
 
-  const admeSections = [
-    admeSection('Physicochemical properties', physchemTable),
-    admeSection('Lipophilicity', lipophilicityTable),
-    admeSection('Water solubility', waterSolubilityTable),
-    admeSection('Pharmacokinetics', pharmacokineticsTable),
-    admeSection('Drug-likeness', drugLikenessTable + criteriaDetails),
-    admeSection('Medicinal chemistry', medicinalChemistryTable),
-  ].join('');
+  const admeSections = `
+    <div class="adme-column">
+      ${admeSection('Physicochemical properties', physchemTable, 'physchem')}
+      ${admeSection('Lipophilicity', lipophilicityTable, 'lipo')}
+      ${admeSection('Water solubility', waterSolubilityTable, 'water')}
+    </div>
+    <div class="adme-column">
+      ${admeSection('Pharmacokinetics', pharmacokineticsTable, 'pk')}
+      ${admeSection('Drug-likeness', drugLikenessTable + criteriaDetails, 'drug')}
+      ${admeSection('Medicinal chemistry', medicinalChemistryTable, 'medchem')}
+    </div>
+  `;
   const admeScoreValue = Number.isFinite(Number(adme.score)) ? `${adme.score}<small>/100</small>` : 'N/A';
   const admeConfidenceValue = Number.isFinite(Number(adme.confidence)) ? `${adme.confidence}%` : 'N/A';
 

@@ -25,5 +25,6 @@ test('ADME report keeps the compact summary and CYP flag layout', () => {
   assert.match(renderToolReports, /class="adme-summary"/);
   assert.match(renderToolReports, /class="adme-radar-details"/);
   assert.match(renderToolReports, /class="adme-flag-list"/);
+  assert.match(renderToolReports, /class="adme-column"/);
   assert.doesNotMatch(renderToolReports, /class="adme-layout"/);
 });
