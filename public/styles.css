@@ -453,6 +453,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   color: var(--muted);
 }
 
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.site-footer p { margin: 0; max-width: 640px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+.footer-links a { color: var(--accent-2); font-weight: 600; }
+.footer-links a:hover { color: var(--accent); }
+
 @media (max-width: 800px) {
   .topbar { display: block; }
   .topbar-meta { justify-items: start; margin-top: 18px; }
