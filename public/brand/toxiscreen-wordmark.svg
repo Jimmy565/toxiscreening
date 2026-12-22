@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="ToxiScreen logo">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#122240"/>
+      <stop offset="0.55" stop-color="#0b162b"/>
+      <stop offset="1" stop-color="#090f20"/>
+    </linearGradient>
+    <radialGradient id="glow-blue" cx="0.1" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#69b7ff" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#69b7ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow-pink" cx="0.95" cy="1" r="0.65">
+      <stop offset="0" stop-color="#ff7aa8" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ff7aa8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b315a"/>
+      <stop offset="1" stop-color="#101d38"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ee0b2"/>
+      <stop offset="1" stop-color="#69b7ff"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe09a"/>
+      <stop offset="0.55" stop-color="#ffcc66"/>
+      <stop offset="1" stop-color="#f0a43a"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="320" rx="56" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="56" fill="url(#glow-blue)"/>
+  <rect width="1200" height="320" rx="56" fill="url(#glow-pink)"/>
+  <rect x="6" y="6" width="1188" height="308" rx="50" fill="none" stroke="#a8b4d2" stroke-opacity="0.16" stroke-width="3"/>
+
+  <!-- App tile with mark -->
+  <rect x="48" y="48" width="224" height="224" rx="52" fill="url(#tile)" stroke="#5ee0b2" stroke-opacity="0.28" stroke-width="3"/>
+  <g transform="translate(48 48) scale(0.4375)">
+    <polygon points="256,92 403,177 403,347 256,432 109,347 109,177"
+             fill="#5ee0b2" fill-opacity="0.06" stroke="url(#ring)" stroke-width="14" stroke-linejoin="round"/>
+    <rect x="156" y="158" width="200" height="54" rx="16" fill="url(#gold)"/>
+    <rect x="226" y="184" width="60" height="188" rx="14" fill="url(#gold)"/>
+    <rect x="170" y="166" width="120" height="8" rx="4" fill="#fff6da" fill-opacity="0.55"/>
+    <circle cx="403" cy="177" r="24" fill="#5ee0b2" stroke="#101d38" stroke-width="9"/>
+    <circle cx="109" cy="347" r="20" fill="#ff7aa8" stroke="#101d38" stroke-width="9"/>
+    <circle cx="403" cy="347" r="11" fill="#ffcc66" stroke="#101d38" stroke-width="6"/>
+    <circle cx="256" cy="92" r="10" fill="#f5f7ff" stroke="#101d38" stroke-width="6"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="312" y="200" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="128" letter-spacing="-2">
+    <tspan fill="#f5f7ff">Toxi</tspan><tspan fill="#5ee0b2">Screen</tspan>
+  </text>
+  <text x="316" y="256" font-family="'Segoe UI', Arial, Helvetica, sans-serif" font-weight="700" font-size="24" letter-spacing="5.5" fill="#ffcc66">COMPOUND SCREENING WORKSPACE</text>
+</svg>
