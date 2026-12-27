@@ -69,6 +69,9 @@ test('ToxiScreen keeps normal compound names as compounds when auto-detecting', 
   assert.equal(data.activity.model, 'ToxiScreen Activity model v2');
   assert.ok(Array.isArray(data.activity.profiles) && data.activity.profiles.length === 20);
   assert.equal(data.activity.classCount, 20);
+  assert.ok(Number.isFinite(data.adme.lipophilicity.ilogp), 'cached predictions must not replay N/A lipophilicity models');
+  assert.ok(Number.isFinite(data.adme.lipophilicity.wlogp));
+  assert.ok(Number.isFinite(data.adme.lipophilicity.silicosIt));
 });
 
 test('ToxiScreen does not mistake lowercase drug names for protein sequences', async () => {

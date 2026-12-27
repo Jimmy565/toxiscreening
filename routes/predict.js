@@ -48,7 +48,7 @@ const createPredictRouter = ({ getCachedPrediction, setCachedPrediction, apiLimi
 
     // Bump the schema version whenever the result shape or models change so
     // predictions cached by older deployments are not replayed.
-    const cacheKey = `v7:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
+    const cacheKey = `v8:${MODEL_VERSION}:${MUTAGENICITY_MODEL_VERSION}:${ACTIVITY_MODEL_VERSION}:${inputType}:${query.toLowerCase()}`;
     const cached = getCachedPrediction(cacheKey);
     if (cached) {
       return { ...cached, cached: true };
