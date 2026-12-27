@@ -203,8 +203,9 @@ function renderSources(sources) {
         .map((hit) => `<li><strong>${escapeHtml(hit.name || hit.chemblId || hit.dtxsid || 'Record')}</strong>${hit.smiles ? `<div class="hit-smiles">${escapeHtml(hit.smiles)}</div>` : ''}</li>`)
         .join('');
 
+      const ld50Count = entry.ld50?.count ?? (Array.isArray(entry.ld50?.values) ? entry.ld50.values.length : 0);
       const additional = entry.formula || entry.molecularWeight || entry.smiles
-        ? `<li>Formula: ${escapeHtml(entry.formula || 'N/A')}</li><li>MW: ${escapeHtml(entry.molecularWeight || 'N/A')}</li>${entry.smiles ? `<li class="smiles-line"><span>SMILES:</span> ${escapeHtml(entry.smiles)}</li>` : ''}`
+        ? `<li>Formula: ${escapeHtml(entry.formula || 'N/A')}</li><li>MW: ${escapeHtml(entry.molecularWeight || 'N/A')}</li>${entry.smiles ? `<li class="smiles-line"><span>SMILES:</span> ${escapeHtml(entry.smiles)}</li>` : ''}${ld50Count ? `<li>Reported LD50 values: ${ld50Count}</li>` : ''}`
         : '';
       const image = entry.structureImage
         ? `<img class="structure-image" src="${escapeHtml(entry.structureImage)}" alt="2D structure for ${escapeHtml(entry.source)}" loading="lazy" />`
@@ -483,6 +484,80 @@ function renderMutagenicityPanel(model) {
   `;
 }
 
+function summarizeLd50(pubChem) {
+  const raw = pubChem?.ld50;
+  const values = (Array.isArray(raw) ? raw : Array.isArray(raw?.values) ? raw.values : [])
+    .filter((entry) => entry && typeof entry === 'object');
+  const numeric = (entry) => (Number.isFinite(Number(entry.mgPerKg)) ? Number(entry.mgPerKg) : null);
+  const routeRank = (route) => (route === 'Oral' ? 0 : route ? 1 : 2);
+  const speciesRank = (species) => ({ Rat: 0, Mouse: 1, Rabbit: 2 }[species] ?? 3);
+  const sorted = values.slice().sort((a, b) => {
+    const byRoute = routeRank(a.route) - routeRank(b.route);
+    if (byRoute) return byRoute;
+    const bySpecies = speciesRank(a.species) - speciesRank(b.species);
+    if (bySpecies) return bySpecies;
+    const aDose = numeric(a);
+    const bDose = numeric(b);
+    if (aDose !== null && bDose !== null) return aDose - bDose;
+    return 0;
+  });
+
+  const lowest = (entries) => entries.slice().sort((a, b) => numeric(a) - numeric(b))[0];
+  const ratOral = lowest(values.filter((entry) => entry.species === 'Rat' && entry.route === 'Oral' && numeric(entry) !== null));
+  if (ratOral) return { source: raw?.source || 'PubChem Non-Human Toxicity Values', values: sorted, primary: { entry: ratOral, label: 'Lowest reported rat oral LD50' } };
+  const oral = lowest(values.filter((entry) => entry.route === 'Oral' && numeric(entry) !== null));
+  if (oral) return { source: raw?.source || 'PubChem Non-Human Toxicity Values', values: sorted, primary: { entry: oral, label: `Lowest reported oral LD50 (${oral.species || 'species N/A'})` } };
+  if (!values.length) return { source: raw?.source || 'PubChem Non-Human Toxicity Values', values: [], primary: null };
+  const first = sorted[0];
+  const context = [first.species, first.route].filter(Boolean).join(' ') || 'reported';
+  return { source: raw?.source || 'PubChem Non-Human Toxicity Values', values: sorted, primary: { entry: first, label: `Reported LD50 (${context})` } };
+}
+
+function renderLd50Panel(info) {
+  if (!info.values.length) {
+    return `
+      <div class="ld50-card">
+        <div class="ld50-head">
+          <h4 class="panel-kicker">Acute toxicity (LD50)</h4>
+          <span class="status-chip neutral">N/A</span>
+        </div>
+        <p class="ld50-note">No LD50 values were reported in PubChem Non-Human Toxicity Values for this compound.</p>
+      </div>
+    `;
+  }
+
+  const shown = info.values.slice(0, 8);
+  const rows = shown.map((entry) => `
+    <tr>
+      <td>${escapeHtml(entry.species || 'Not specified')}</td>
+      <td>${escapeHtml(entry.route || 'Not specified')}</td>
+      <td>${escapeHtml(entry.doseText || entry.raw)}${entry.note ? ` <span class="table-note-inline">${escapeHtml(entry.note)}</span>` : ''}</td>
+    </tr>
+  `).join('');
+  return `
+    <div class="ld50-card">
+      <div class="ld50-head">
+        <h4 class="panel-kicker">Acute toxicity (LD50)</h4>
+        <span class="status-chip neutral">${info.values.length} reported value${info.values.length === 1 ? '' : 's'}</span>
+      </div>
+      <div class="ld50-summary">
+        <div class="report-metric">
+          <span>${escapeHtml(info.primary.label)}</span>
+          <strong>${escapeHtml(info.primary.entry.doseText || info.primary.entry.raw)}</strong>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="adme-table ld50-table">
+          <thead><tr><th>Species</th><th>Route</th><th>Reported LD50</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      ${info.values.length > shown.length ? `<p class="ld50-note">Showing ${shown.length} of ${info.values.length} reported values.</p>` : ''}
+      <p class="ld50-note">Literature values from ${escapeHtml(info.source)}. LD50 values vary by species, route, and study and are not ToxiScreen predictions or a direct measure of human toxicity; confirm against primary sources.</p>
+    </div>
+  `;
+}
+
 function renderActivitySummary(model) {
   if (!model || !model.descriptors || !model.descriptors.smiles) {
     return `
@@ -622,6 +697,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
   const chemblRows = (chembl.hits || []).slice(0, 5).map((hit) => `
     <tr><td>${escapeHtml(hit.name || hit.chemblId || 'Record')}</td><td>${escapeHtml(hit.chemblId || 'N/A')}</td><td>${escapeHtml(hit.maxPhase ?? 'N/A')}</td></tr>
   `).join('');
+  const ld50Info = summarizeLd50(pubChem);
 
   const heavyAtoms = descriptors.heavyAtoms ?? null;
   const aromaticAtoms = descriptors.aromaticAtoms ?? null;
@@ -944,6 +1020,9 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
               <span>Source coverage</span>
               <strong>${Math.min(3, sources.length)}/3</strong>
             </div>
+            ${ld50Info.primary
+              ? `<div class="result-card metric-card"><span>${escapeHtml(ld50Info.primary.label)}</span><strong>${escapeHtml(ld50Info.primary.entry.doseText || ld50Info.primary.entry.raw)}</strong></div>`
+              : '<div class="result-card metric-card"><span>Reported LD50</span><strong>N/A</strong></div>'}
             ${renderConfidenceScale(scores.confidence)}
           </div>
           <div class="tox-properties">
@@ -960,8 +1039,9 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
           <h4 class="panel-kicker">Structural &amp; query alerts</h4>
           <div class="alert-list">${alerts}</div>
         </div>
+        ${renderLd50Panel(ld50Info)}
         ${renderMutagenicityPanel(mutagenicityModel)}
-        <p class="results-note">Hazard class uses ToxiScreen source/alert heuristics. Mutagenicity risk comes from the ToxiScreen Mutagenicity model v1 (structural alerts + physicochemical modifiers). Neither is a validated regulatory prediction or experimental assay result.</p>
+        <p class="results-note">Hazard class uses ToxiScreen source/alert heuristics. Reported LD50 values come from PubChem Non-Human Toxicity Values and are literature data, not ToxiScreen predictions. Mutagenicity risk comes from the ToxiScreen Mutagenicity model v1 (structural alerts + physicochemical modifiers). None of these is a validated regulatory prediction or experimental assay result.</p>
         ${printAction}
       </section>
     </div>

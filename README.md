@@ -6,6 +6,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 
 - Search by compound name or SMILES
 - Direct SMILES lookup through PubChem when a structure string is entered
+- Reported acute toxicity (LD50) values from PubChem Non-Human Toxicity Values shown in the Safety report, labeled as literature data rather than ToxiScreen predictions
 - Tool-inspired profile views for PASS/POST-style activity and ToxiScreen hazard triage
 - Built-in ADME model v4 that turns PubChem descriptors and SMILES into a SwissADME-style report with six sections:
   - Physicochemical properties (formula, molecular weight, heavy/aromatic atoms, fraction Csp3, H-bond counts, molar refractivity, TPSA)
@@ -41,6 +42,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 - `lib/` - shared server modules: SQLite setup (`db.js`), password hashing/tokens (`security.js`), auth and role helpers (`auth.js`), two-tier cache (`cache.js`), rate/concurrency limiters (`limiter.js`), compression, security headers and request logging (`middleware.js`), structured logger (`logger.js`), chemistry source clients (`sources.js`), scoring helpers (`scoring.js`)
 - `routes/` - Express routers for predict, auth, assessments, admin, feedback, and health
 - `adme.js`, `mutagenicity.js`, `activity.js`, `mlogp.js`, `lipophilicity.js` - deterministic screening models (iLOGP, WLOGP, MLOGP and SILICOS-IT-style lipophilicity)
+- `lib/ld50.js` - parser for reported LD50 values from PubChem Non-Human Toxicity Values (literature data, not a prediction)
 - `public/` - installable PWA frontend
 - `tests/` - Node test suite (`npm test`)
 

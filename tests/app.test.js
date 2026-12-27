@@ -72,6 +72,9 @@ test('ToxiScreen keeps normal compound names as compounds when auto-detecting', 
   assert.ok(Number.isFinite(data.adme.lipophilicity.ilogp), 'cached predictions must not replay N/A lipophilicity models');
   assert.ok(Number.isFinite(data.adme.lipophilicity.wlogp));
   assert.ok(Number.isFinite(data.adme.lipophilicity.silicosIt));
+  const pubChem = data.sources.find((source) => source.source === 'PubChem');
+  assert.ok(pubChem.ld50 && Array.isArray(pubChem.ld50.values), 'PubChem source should include reported LD50 values');
+  assert.ok(pubChem.ld50.values.some((entry) => entry.species === 'Rat' && entry.route === 'Oral' && Number.isFinite(entry.mgPerKg)));
 });
 
 test('ToxiScreen does not mistake lowercase drug names for protein sequences', async () => {

@@ -29,6 +29,24 @@ test('ADME report keeps the compact summary and CYP flag layout', () => {
   assert.doesNotMatch(renderToolReports, /class="adme-layout"/);
 });
 
+test('Safety report renders reported LD50 values from PubChem', () => {
+  const helperStart = source.indexOf('function summarizeLd50');
+  const reportStart = source.indexOf('function renderToolReports');
+  const reportEnd = source.indexOf('function renderResult');
+  assert.ok(helperStart >= 0, 'summarizeLd50 should exist');
+  assert.ok(reportStart > helperStart, 'summarizeLd50 should precede renderToolReports');
+
+  const helpers = source.slice(helperStart, reportStart);
+  assert.match(helpers, /function renderLd50Panel/);
+  assert.match(helpers, /Acute toxicity \(LD50\)/);
+  assert.match(helpers, /PubChem Non-Human Toxicity Values/);
+
+  const report = source.slice(reportStart, reportEnd);
+  assert.match(report, /const ld50Info = summarizeLd50\(pubChem\)/);
+  assert.match(report, /renderLd50Panel\(ld50Info\)/);
+  assert.match(report, /ld50Info\.primary/);
+});
+
 test('ADME lipophilicity table renders iLOGP, WLOGP and SILICOS-IT rows', () => {
   const start = source.indexOf('function renderToolReports');
   const end = source.indexOf('function renderResult');

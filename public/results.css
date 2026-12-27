@@ -885,7 +885,8 @@
 /* ---------- Mutagenicity model panel ---------- */
 
 .results-panel .mutagenicity-card,
-.results-panel .activity-card {
+.results-panel .activity-card,
+.results-panel .ld50-card {
   margin-top: 16px;
   padding: 16px;
   background: var(--panel-alt);
@@ -898,8 +899,13 @@
   border-left-color: var(--accent-2);
 }
 
+.results-panel .ld50-card {
+  border-left-color: var(--warning);
+}
+
 .results-panel .mutagenicity-head,
-.results-panel .activity-head {
+.results-panel .activity-head,
+.results-panel .ld50-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -907,8 +913,20 @@
 }
 
 .results-panel .mutagenicity-head .panel-kicker,
-.results-panel .activity-head .panel-kicker {
+.results-panel .activity-head .panel-kicker,
+.results-panel .ld50-head .panel-kicker {
   margin: 0;
+}
+
+.results-panel .ld50-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.results-panel .ld50-table {
+  margin-top: 12px;
 }
 
 .results-panel .mutagenicity-metrics,
@@ -962,7 +980,8 @@
 }
 
 .results-panel .mutagenicity-note,
-.results-panel .activity-note {
+.results-panel .activity-note,
+.results-panel .ld50-note {
   margin: 12px 0 0;
   color: var(--muted);
   font: 0.76rem/1.5 Arial, sans-serif;
