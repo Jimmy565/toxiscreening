@@ -587,7 +587,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
     </div>
   `;
   const structureFigure = () => (pubChem.structureImage
-    ? `<div class="molecule-image"><img class="structure-image" src="${escapeHtml(pubChem.structureImage)}" alt="2D molecular structure from PubChem" loading="lazy" onerror="this.closest('.molecule-image').classList.add('empty'); this.remove();" /><span class="molecule-fallback">Structure unavailable</span></div>`
+    ? `<div class="molecule-image"><img class="structure-image" src="${escapeHtml(pubChem.structureImage)}" alt="2D molecular structure from PubChem" loading="lazy" /><span class="molecule-fallback">Structure unavailable</span></div>`
     : '<div class="molecule-image empty"><span class="molecule-fallback">Structure unavailable</span></div>');
 
   const solubilityValue = adme.solubility
@@ -634,7 +634,10 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const lipophilicity = adme.lipophilicity || {
     xlogp3: descriptors.xlogp ?? pubChem.xlogp ?? null,
+    ilogp: null,
+    wlogp: null,
     mlogp: null,
+    silicosIt: null,
     fragmentLogP: null,
     consensus: descriptors.xlogp ?? pubChem.xlogp ?? null,
   };
@@ -768,10 +771,12 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
 
   const lipophilicityTable = twoColumnTable([
     ['XLOGP3 (PubChem)', number(lipophilicity.xlogp3, 2)],
+    ['iLOGP (ToxiScreen)', number(lipophilicity.ilogp, 2)],
+    ['WLOGP (ToxiScreen)', number(lipophilicity.wlogp, 2)],
     ['MLOGP (ToxiScreen)', number(lipophilicity.mlogp, 2)],
+    ['SILICOS-IT (ToxiScreen)', number(lipophilicity.silicosIt, 2)],
     ['Consensus logP (ToxiScreen)', number(lipophilicity.consensus, 2)],
     ['Fragment logP (ToxiScreen)', number(lipophilicity.fragmentLogP, 2)],
-    ['External engines', '<span class="table-note-inline">iLOGP · WLOGP · SILICOS-IT — N/A</span>'],
   ]);
 
   const waterSolubilityTable = twoColumnTable([
@@ -911,7 +916,7 @@ function renderToolReports(sources, scores, admeModel, query = '', mutagenicityM
           ${renderAdmeRadar(adme)}
         </details>
         <div class="adme-sections">${admeSections}</div>
-        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. Engine-specific values (iLOGP, WLOGP, SILICOS-IT) are not reproduced. MLOGP and Ali log S are ToxiScreen implementations of published equations, not official SwissADME outputs; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
+        <p class="results-note">This is a ToxiScreen SwissADME-style report: six sections of transparent, descriptor-based estimates computed from PubChem descriptors and SMILES. The v4 pharmacokinetic section adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life; renal clearance and half-life are low-confidence heuristics. It is not an official SwissADME calculation or an experimental measurement. iLOGP and SILICOS-IT are ToxiScreen approximations (solvation-inspired and fragment-based), WLOGP implements Wildman-Crippen (1999), and MLOGP and Ali log S are ToxiScreen implementations of published equations; none are official SwissADME or SILICOS-IT engine outputs. The consensus averages the available XLOGP3/iLOGP/WLOGP/MLOGP/SILICOS-IT values; the fragment logP, molar refractivity and ESOL variant rows are ToxiScreen estimates. Missing descriptors are reported as N/A and never imputed.</p>
         ${printAction}
       </section>
 
@@ -990,6 +995,13 @@ function renderResult(payload) {
   });
   resultsBox.querySelectorAll('[data-print-report]').forEach((button) => {
     button.addEventListener('click', () => window.print());
+  });
+  resultsBox.querySelectorAll('.molecule-image img.structure-image').forEach((image) => {
+    image.addEventListener('error', () => {
+      const container = image.closest('.molecule-image');
+      if (container) container.classList.add('empty');
+      image.remove();
+    });
   });
 }
 
@@ -1121,16 +1133,6 @@ async function saveAssessment() {
     saveStatus.style.borderColor = 'rgba(255, 107, 107, 0.5)';
   }
 }
-
-document.querySelectorAll('[data-example]').forEach((button) => {
-  button.addEventListener('click', () => {
-    const queryInput = document.getElementById('query');
-    const inputType = document.getElementById('input-type');
-    if (queryInput) queryInput.value = button.dataset.example || '';
-    if (inputType) inputType.value = 'auto';
-    if (queryInput) queryInput.focus();
-  });
-});
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1344,5 +1346,14 @@ showStep(1);
 loadHistory();
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadingForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    window.location.reload();
+  });
+  navigator.serviceWorker.register('/service-worker.js', { updateViaCache: 'none' }).then((registration) => {
+    registration.update().catch(() => {});
+  }).catch(() => {});
 }

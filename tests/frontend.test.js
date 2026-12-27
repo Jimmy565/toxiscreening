@@ -28,3 +28,17 @@ test('ADME report keeps the compact summary and CYP flag layout', () => {
   assert.match(renderToolReports, /class="adme-column"/);
   assert.doesNotMatch(renderToolReports, /class="adme-layout"/);
 });
+
+test('ADME lipophilicity table renders iLOGP, WLOGP and SILICOS-IT rows', () => {
+  const start = source.indexOf('function renderToolReports');
+  const end = source.indexOf('function renderResult');
+  const renderToolReports = source.slice(start, end);
+
+  assert.match(renderToolReports, /\['iLOGP \(ToxiScreen\)'/);
+  assert.match(renderToolReports, /\['WLOGP \(ToxiScreen\)'/);
+  assert.match(renderToolReports, /\['SILICOS-IT \(ToxiScreen\)'/);
+  assert.match(renderToolReports, /lipophilicity\.ilogp/);
+  assert.match(renderToolReports, /lipophilicity\.wlogp/);
+  assert.match(renderToolReports, /lipophilicity\.silicosIt/);
+  assert.doesNotMatch(renderToolReports, /External engines/);
+});

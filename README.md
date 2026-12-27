@@ -9,7 +9,7 @@ A lightweight toxicity screening prototype that queries public online chemistry 
 - Tool-inspired profile views for PASS/POST-style activity and ToxiScreen hazard triage
 - Built-in ADME model v4 that turns PubChem descriptors and SMILES into a SwissADME-style report with six sections:
   - Physicochemical properties (formula, molecular weight, heavy/aromatic atoms, fraction Csp3, H-bond counts, molar refractivity, TPSA)
-  - Lipophilicity (PubChem XLogP3, a ToxiScreen MLOGP implementation, a transparent fragment estimate, and a ToxiScreen consensus)
+  - Lipophilicity (PubChem XLogP3 plus ToxiScreen models for iLOGP, WLOGP/Wildman-Crippen, MLOGP and SILICOS-IT-style logP, a transparent fragment estimate, and a ToxiScreen consensus)
   - Water solubility (ESOL, an ESOL variant, a ToxiScreen Ali model 3 implementation, consensus log S, and solubility class)
   - Pharmacokinetics (GI absorption, BBB permeation, P-gp substrate and inhibitor calls, CYP1A2/2C19/2C9/2D6/3A4 inhibition and substrate calls, Caco-2 permeability, plasma-protein binding, renal clearance, half-life, and log Kp)
   - Drug-likeness (Lipinski, Ghose, Veber, Egan, Muegge, and bioavailability score)
@@ -34,6 +34,24 @@ A lightweight toxicity screening prototype that queries public online chemistry 
    npm start
 3. Open the browser at:
    http://localhost:3000
+
+## Project structure
+
+- `app.js` - composition root: middleware, route mounting, cluster startup, graceful shutdown
+- `lib/` - shared server modules: SQLite setup (`db.js`), password hashing/tokens (`security.js`), auth and role helpers (`auth.js`), two-tier cache (`cache.js`), rate/concurrency limiters (`limiter.js`), compression, security headers and request logging (`middleware.js`), structured logger (`logger.js`), chemistry source clients (`sources.js`), scoring helpers (`scoring.js`)
+- `routes/` - Express routers for predict, auth, assessments, admin, feedback, and health
+- `adme.js`, `mutagenicity.js`, `activity.js`, `mlogp.js`, `lipophilicity.js` - deterministic screening models (iLOGP, WLOGP, MLOGP and SILICOS-IT-style lipophilicity)
+- `public/` - installable PWA frontend
+- `tests/` - Node test suite (`npm test`)
+
+## Configuration
+
+- `PORT` - HTTP port (default `3000`)
+- `DB_PATH` - SQLite database file (default `toxicity_app.db`)
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD` - seeded admin account; a unique `ADMIN_PASSWORD` is required in production
+- `LOG_LEVEL` - `debug`, `info`, `warn`, `error`, or `silent` (default `info`; request logs are emitted as JSON lines)
+- `RATE_LIMIT_DISABLED` - set to `true` to bypass rate limiting during local debugging
+- `CLUSTER_MODE` / `WEB_CONCURRENCY` - fork workers in production; rate-limit counters are stored in SQLite so limits are shared across workers and restarts
 
 ## Deploy with Render
 
@@ -83,7 +101,7 @@ or `{ "query": "aspirin" }` to resolve descriptors through PubChem first. The re
 
 The v4 profile is organized into six SwissADME-style sections: `physicochemical`, `lipophilicity`, `waterSolubility`, `pharmacokinetics`, `drugLikeness`, and `medicinalChemistry`. The `pharmacokinetics` section now also reports `pgpInhibitor`, `cypSubstrates`, `caco2`, `proteinBinding`, `renalClearance`, and `halfLife`. Backward-compatible headline fields (`solubility`, `giAbsorption`, `bbbPermeant`, `pgpSubstrate`, `cypRisk`, `logKp`, and `score`) remain available, and the new process results are mirrored at the top level for convenience.
 
-The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation. Engine-specific SwissADME values (iLOGP, WLOGP, and SILICOS-IT) are not reproduced. MLOGP and Ali log S are ToxiScreen implementations of their published equations, computed from SMILES and from XLogP3/TPSA respectively; MLOGP is reported as `N/A` for unsupported SMILES features and Ali log S is `N/A` when XLogP3 or TPSA is missing. Fragment logP, molar refractivity, and the ESOL variant are labeled ToxiScreen estimates. Renal clearance and half-life are explicitly low-confidence structure-only heuristics.
+The model is transparent and rule-based. It is not a trained QSAR model, a validated regulatory prediction, or an official SwissADME calculation. WLOGP implements the published Wildman-Crippen (1999) atom-contribution method; iLOGP is a ToxiScreen solvation-inspired approximation and SILICOS-IT is a ToxiScreen fragment-based approximation (the commercial SILICOS-IT engine is not reproduced). MLOGP and Ali log S are ToxiScreen implementations of their published equations, computed from SMILES and from XLogP3/TPSA respectively; structure-based lipophilicity models are reported as `N/A` for unsupported SMILES features and Ali log S is `N/A` when XLogP3 or TPSA is missing. Fragment logP, molar refractivity, and the ESOL variant are labeled ToxiScreen estimates. Renal clearance and half-life are explicitly low-confidence structure-only heuristics.
 
 ## Mutagenicity model API
 

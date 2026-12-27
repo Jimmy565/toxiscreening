@@ -1,5 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+// Keep API tests independent from the persisted shared rate-limit store;
+// rate limiting itself is covered by tests/limiter.test.js.
+process.env.RATE_LIMIT_DISABLED = 'true';
 const { app } = require('../app.js');
 
 const request = async (path, payload, method) => {
@@ -300,4 +304,160 @@ test('ToxiScreen activity endpoint rejects requests without descriptors or query
   const response = await request('/api/activity', {});
   assert.equal(response.status, 400);
   assert.match(response.body, /descriptors|query/i);
+});
+
+test('ToxiScreen sends extended security headers and a request id', async () => {
+  const response = await request('/api/health');
+  assert.equal(response.status, 200);
+  const csp = response.headers['content-security-policy'] || '';
+  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(response.headers['strict-transport-security'] || '', /max-age=/);
+  assert.match(response.headers['permissions-policy'] || '', /camera=\(\)/);
+  assert.equal(response.headers['cross-origin-opener-policy'], 'same-origin');
+  assert.equal(response.headers['referrer-policy'], 'no-referrer');
+  assert.ok(response.headers['x-request-id'], 'responses should include a request id');
+});
+
+test('ToxiScreen requires authentication for assessment endpoints', async () => {
+  const history = await request('/api/assessments');
+  assert.equal(history.status, 401);
+
+  const create = await request('/api/assessments', { query: 'benzene' });
+  assert.equal(create.status, 401);
+});
+
+test('ToxiScreen blocks testers from admin and reviewer endpoints', async () => {
+  const username = `tester_authz_${Date.now()}`;
+  const registered = await request('/api/register', { username, password: 'demo123' });
+  const token = JSON.parse(registered.body).token;
+  const userId = JSON.parse(registered.body).user.id;
+
+  const forbiddenPaths = [
+    `/api/admin/users?token=${encodeURIComponent(token)}`,
+    `/api/admin/assessments?token=${encodeURIComponent(token)}`,
+    `/api/admin/feedback?token=${encodeURIComponent(token)}`,
+    `/api/admin/export/csv?token=${encodeURIComponent(token)}`,
+  ];
+
+  for (const path of forbiddenPaths) {
+    const response = await request(path);
+    assert.equal(response.status, 403, `${path} should be forbidden for testers`);
+  }
+
+  const adminLogin = await request('/api/login', { username: 'admin', password: 'admin123' });
+  const adminToken = JSON.parse(adminLogin.body).token;
+
+  const badRole = await request(`/api/admin/users/${userId}/role`, { token: adminToken, role: 'superuser' }, 'PATCH');
+  assert.equal(badRole.status, 400);
+  assert.match(badRole.body, /Role must be tester, reviewer, or admin/);
+
+  const missingUser = await request('/api/admin/users/999999999/role', { token: adminToken, role: 'reviewer' }, 'PATCH');
+  assert.equal(missingUser.status, 404);
+});
+
+test('ToxiScreen reviewers can review but cannot manage users', async () => {
+  const adminLogin = await request('/api/login', { username: 'admin', password: 'admin123' });
+  const adminToken = JSON.parse(adminLogin.body).token;
+
+  const username = `reviewer_authz_${Date.now()}`;
+  const registered = await request('/api/register', { username, password: 'demo123' });
+  const reviewerToken = JSON.parse(registered.body).token;
+  const userId = JSON.parse(registered.body).user.id;
+
+  const promote = await request(`/api/admin/users/${userId}/role`, { token: adminToken, role: 'reviewer' }, 'PATCH');
+  assert.equal(promote.status, 200);
+
+  const list = await request(`/api/admin/assessments?token=${encodeURIComponent(reviewerToken)}`);
+  assert.equal(list.status, 200);
+
+  const users = await request(`/api/admin/users?token=${encodeURIComponent(reviewerToken)}`);
+  assert.equal(users.status, 403);
+
+  const csv = await request(`/api/admin/export/csv?token=${encodeURIComponent(reviewerToken)}`);
+  assert.equal(csv.status, 403);
+});
+
+test('ToxiScreen prevents testers from reviewing another user assessment', async () => {
+  const owner = await request('/api/register', { username: `owner_${Date.now()}`, password: 'demo123' });
+  const ownerToken = JSON.parse(owner.body).token;
+
+  const created = await request('/api/assessments', {
+    token: ownerToken,
+    query: 'benzene',
+    scores: { toxicity: 90 },
+    overview: { status: 'Requires hazard review' },
+  });
+  const assessmentId = JSON.parse(created.body).assessment.id;
+
+  const other = await request('/api/register', { username: `other_${Date.now()}`, password: 'demo123' });
+  const otherToken = JSON.parse(other.body).token;
+
+  const response = await request(`/api/assessments/${assessmentId}/review`, {
+    token: otherToken,
+    status: 'approved',
+    reviewerNote: 'should not work',
+  });
+  assert.equal(response.status, 404);
+});
+
+test('ToxiScreen rejects invalid credentials and duplicate usernames', async () => {
+  const username = `dup_user_${Date.now()}`;
+  const first = await request('/api/register', { username, password: 'demo123' });
+  assert.equal(first.status, 201);
+
+  const duplicate = await request('/api/register', { username, password: 'demo123' });
+  assert.equal(duplicate.status, 409);
+
+  const badLogin = await request('/api/login', { username, password: 'wrong-password' });
+  assert.equal(badLogin.status, 401);
+
+  const missing = await request('/api/login', { username: '' });
+  assert.equal(missing.status, 400);
+});
+
+test('ToxiScreen batch endpoint validates input', async () => {
+  const missing = await request('/api/predict/batch', {});
+  assert.equal(missing.status, 400);
+  assert.match(missing.body, /array of queries/i);
+
+  const empty = await request('/api/predict/batch', { queries: [] });
+  assert.equal(empty.status, 400);
+
+  const tooMany = await request('/api/predict/batch', {
+    queries: Array.from({ length: 251 }, (_, index) => `query_${index}`),
+  });
+  assert.equal(tooMany.status, 400);
+  assert.match(tooMany.body, /Maximum 250/i);
+});
+
+test('ToxiScreen batch endpoint reports per-item errors without failing the batch', async () => {
+  const response = await request('/api/predict/batch', {
+    queries: ['', 'x', 'MKTAYIAKQRQEL'],
+    inputType: 'auto',
+  });
+  assert.equal(response.status, 200);
+
+  const data = JSON.parse(response.body);
+  assert.equal(data.total, 3);
+  assert.equal(data.results[0].success, false);
+  assert.match(data.results[0].error, /too short or empty/i);
+  assert.equal(data.results[1].success, false);
+  assert.match(data.results[1].error, /too short or empty/i);
+  assert.equal(data.results[2].success, true);
+  assert.equal(data.results[2].data.type, 'protein');
+});
+
+test('ToxiScreen batch endpoint captures invalid input types per item', async () => {
+  const response = await request('/api/predict/batch', {
+    queries: ['MKTAYIAKQRQEL'],
+    inputType: 'unknown',
+  });
+  assert.equal(response.status, 200);
+
+  const data = JSON.parse(response.body);
+  assert.equal(data.results[0].success, false);
+  assert.match(data.results[0].error, /Input type/);
 });

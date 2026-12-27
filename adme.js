@@ -6,8 +6,9 @@
  * a SwissADME-style report with six sections:
  *
  *  - Physicochemical properties
- *  - Lipophilicity (XLogP3 from PubChem, MLOGP and a transparent fragment
- *    estimate)
+ *  - Lipophilicity (XLogP3 from PubChem, plus ToxiScreen implementations of
+ *    iLOGP, WLOGP/Wildman-Crippen, MLOGP, a SILICOS-IT-style fragment model
+ *    and a transparent fragment estimate)
  *  - Water solubility (ESOL, an ESOL variant, and Ali model 3)
  *  - Pharmacokinetics (GI absorption, BBB, P-gp substrate/inhibitor,
  *    CYP1A2/2C19/2C9/2D6/3A4 inhibition and substrate calls, Caco-2
@@ -18,13 +19,21 @@
  * The model is intentionally transparent: every prediction records the
  * descriptors it used so a reviewer can audit the result. It is not an
  * official SwissADME calculation, a trained QSAR model, or an experimental
- * measurement. Engine-specific SwissADME values (iLOGP, WLOGP, SILICOS-IT)
- * are not reproduced. MLOGP and Ali solubility are ToxiScreen implementations
- * of their published equations and are labelled as such, so they are not
- * confused with official SwissADME outputs or experimental measurements.
+ * measurement. iLOGP and SILICOS-IT are transparent ToxiScreen approximations
+ * (solvation-inspired and fragment-based respectively) and WLOGP implements
+ * the published Wildman-Crippen (1999) atom-contribution method. They are
+ * labelled as ToxiScreen models and not as official SwissADME engine outputs
+ * or experimental measurements. MLOGP and Ali solubility are ToxiScreen
+ * implementations of their published equations.
  */
 
 const { estimateMlogp } = require('./mlogp');
+const {
+  estimateLipophilicity,
+  MODEL_ILOGP,
+  MODEL_WLOGP,
+  MODEL_SILICOS,
+} = require('./lipophilicity');
 
 const MODEL_NAME = 'ToxiScreen ADME model v4';
 const MODEL_VERSION = '4.0';
@@ -334,6 +343,21 @@ function mlogpEstimate(smiles) {
     return estimateMlogp(smiles);
   } catch {
     return null;
+  }
+}
+
+/**
+ * iLOGP, WLOGP and SILICOS-IT-style models share one SMILES graph parse.
+ * Unsupported SMILES return null so the report shows N/A.
+ */
+function lipophilicityEstimates(smiles) {
+  if (typeof smiles !== 'string' || !smiles.trim()) {
+    return { ilogp: null, wlogp: null, silicosIt: null };
+  }
+  try {
+    return estimateLipophilicity(smiles);
+  } catch {
+    return { ilogp: null, wlogp: null, silicosIt: null };
   }
 }
 
@@ -924,6 +948,7 @@ function predictAdme(properties = {}) {
   const molarRefractivity = estimateMolarRefractivity(descriptors.formula, structure);
   const fragmentLogPValue = fragmentLogP(descriptors.formula, structure, descriptors.smiles);
   const mlogpResult = mlogpEstimate(descriptors.smiles);
+  const lipoModels = lipophilicityEstimates(descriptors.smiles);
   const fractionCsp3 = structure.totalCarbons ? round(structure.aliphaticCarbons / structure.totalCarbons, 3) : null;
 
   const solubility = esolSolubility({ ...descriptors, aromaticProportion });
@@ -1002,9 +1027,16 @@ function predictAdme(properties = {}) {
       })()
     : null;
 
-  const consensusLogP = descriptors.xlogp !== null && fragmentLogPValue !== null
-    ? round((descriptors.xlogp + fragmentLogPValue) / 2, 2)
-    : descriptors.xlogp ?? fragmentLogPValue ?? null;
+  const logPModels = [
+    descriptors.xlogp,
+    lipoModels.ilogp?.value ?? null,
+    lipoModels.wlogp?.value ?? null,
+    mlogpResult?.value ?? null,
+    lipoModels.silicosIt?.value ?? null,
+  ].filter((value) => value !== null && Number.isFinite(value));
+  const consensusLogP = logPModels.length
+    ? round(logPModels.reduce((sum, value) => sum + value, 0) / logPModels.length, 2)
+    : fragmentLogPValue ?? null;
 
   const physicochemical = {
     formula: descriptors.formula,
@@ -1041,13 +1073,19 @@ function predictAdme(properties = {}) {
     physicochemical,
     lipophilicity: {
       xlogp3: descriptors.xlogp,
+      ilogp: lipoModels.ilogp?.value ?? null,
+      wlogp: lipoModels.wlogp?.value ?? null,
       mlogp: mlogpResult?.value ?? null,
+      silicosIt: lipoModels.silicosIt?.value ?? null,
       mlogpDescriptors: mlogpResult?.descriptors ?? null,
       fragmentLogP: fragmentLogPValue,
       consensus: consensusLogP,
       methods: {
         xlogp3: 'PubChem XLogP3',
+        ilogp: lipoModels.ilogp?.model ?? MODEL_ILOGP,
+        wlogp: lipoModels.wlogp?.model ?? MODEL_WLOGP,
         mlogp: 'ToxiScreen implementation of Moriguchi (1992)',
+        silicosIt: lipoModels.silicosIt?.model ?? MODEL_SILICOS,
         fragmentLogP: 'ToxiScreen fragment estimate',
       },
     },
@@ -1104,8 +1142,8 @@ function predictAdme(properties = {}) {
       'v4 adds CYP substrate calls, P-gp inhibition, Caco-2 permeability, plasma-protein binding, renal clearance and half-life to the pharmacokinetic section.',
       'Values are transparent rule- or descriptor-based estimates computed from PubChem descriptors and SMILES. They are not official SwissADME outputs or experimental measurements.',
       'Renal clearance and half-life are explicitly low-confidence heuristics: structure-only models cannot capture transporter or physiological variation.',
-      'iLOGP, WLOGP and SILICOS-IT engine values are not reproduced. MLOGP and Ali solubility are ToxiScreen implementations of their published equations, not official SwissADME outputs.',
-      'MLOGP is reported as N/A when the SMILES uses unsupported elements or features; Ali solubility is N/A when XLogP3 or TPSA is missing.',
+      'iLOGP and SILICOS-IT are ToxiScreen approximations (solvation-inspired and fragment-based), WLOGP implements Wildman-Crippen (1999), and MLOGP and Ali solubility are ToxiScreen implementations of their published equations. None are official SwissADME/SILICOS-IT engine outputs.',
+      'Structure-based lipophilicity models (iLOGP, WLOGP, MLOGP, SILICOS-IT-style) are reported as N/A when the SMILES uses unsupported elements or features; Ali solubility is N/A when XLogP3 or TPSA is missing.',
       `Descriptor coverage: ${coverage}/6. Missing descriptors are reported as N/A and never imputed.`,
     ],
   };
